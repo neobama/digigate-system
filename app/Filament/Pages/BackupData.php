@@ -11,8 +11,8 @@ use Maatwebsite\Excel\Facades\Excel;
 class BackupData extends Page
 {
     protected static ?string $navigationIcon = 'heroicon-o-arrow-down-tray';
-    protected static ?string $navigationLabel = 'Backup Data';
-    protected static ?string $title = 'Backup All Data';
+    protected static ?string $navigationLabel = 'Ekspor Data';
+    protected static ?string $title = 'Ekspor Data Operasional';
     protected static ?string $navigationGroup = 'Settings';
     protected static string $view = 'filament.pages.backup-data';
 
@@ -20,11 +20,11 @@ class BackupData extends Page
     {
         return [
             Action::make('downloadBackup')
-                ->label('Download Backup Excel')
+                ->label('Unduh Excel')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
                 ->action(function () {
-                    $filename = 'backup-data-' . date('Y-m-d-His') . '.xlsx';
+                    $filename = 'ekspor-operasional-' . date('Y-m-d-His') . '.xlsx';
                     
                     return Excel::download(new BackupAllDataExport(), $filename);
                 }),

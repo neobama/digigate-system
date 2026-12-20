@@ -10,6 +10,8 @@ class EditReimbursement extends EditRecord
 {
     protected static string $resource = ReimbursementResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [

@@ -29,9 +29,7 @@ class FinancialReportExport implements FromCollection, WithHeadings, WithMapping
         // Combine all financial data
         $data = collect();
 
-        // Incomes (single source: invoice-linked + manual)
-        $incomes = Income::query()
-            ->with('invoice')
+        $incomes = Income::cashLedger()
             ->whereMonth('income_date', $this->month)
             ->whereYear('income_date', $this->year)
             ->get();

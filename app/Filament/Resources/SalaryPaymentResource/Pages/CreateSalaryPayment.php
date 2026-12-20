@@ -15,6 +15,8 @@ class CreateSalaryPayment extends CreateRecord
 {
     protected static string $resource = SalaryPaymentResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         $employee = Employee::findOrFail($data['employee_id']);

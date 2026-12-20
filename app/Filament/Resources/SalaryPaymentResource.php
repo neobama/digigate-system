@@ -7,8 +7,7 @@ use App\Models\Cashbon;
 use App\Models\Employee;
 use App\Models\SalaryPayment;
 use App\Services\AttendanceWorkingHoursService;
-use App\Services\ExpenseRecognitionService;
-use App\Services\TelegramNotifier;
+use App\Services\PaymentRequestService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -278,17 +277,15 @@ class SalaryPaymentResource extends Resource
                     ->modalHeading('Konfirmasi Pembayaran Gaji')
                     ->modalDescription('Aksi ini akan menandai gaji sebagai sudah dibayar dan membuat data Pengeluaran.')
                     ->action(function (SalaryPayment $record): void {
-                        if ($record->status === 'paid') {
+                        try {
+                            app(PaymentRequestService::class)->paySalary($record);
+                        } catch (\Throwable $e) {
+                            report($e);
+                            Notification::make()->danger()->title('Periksa kembali pembayaran gaji')
+                                ->body('Muat ulang dan cek status gaji serta pengeluaran sebelum mencoba kembali.')->send();
+
                             return;
                         }
-
-                        $record->update([
-                            'status' => 'paid',
-                            'paid_at' => now(),
-                        ]);
-
-                        app(ExpenseRecognitionService::class)->ensureForSalaryPayment($record);
-                        app(TelegramNotifier::class)->salaryPaid($record);
 
                         Notification::make()
                             ->title('Gaji ditandai sudah dibayar')

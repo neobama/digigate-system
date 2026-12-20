@@ -6,6 +6,7 @@ use App\Models\Reimbursement;
 use App\Services\ActivityLogService;
 use App\Services\ExpenseRecognitionService;
 use App\Services\TelegramNotifier;
+use Illuminate\Support\Facades\DB;
 
 class ReimbursementObserver
 {
@@ -16,29 +17,13 @@ class ReimbursementObserver
 
     public function created(Reimbursement $reimbursement): void
     {
-        // Telegram dulu — jangan sampai gagal karena log/expense.
-        try {
-            $this->telegramNotifier->paymentRequestCreated($reimbursement);
-        } catch (\Throwable $e) {
-            \Log::error('Telegram notify gagal (reimbursement created)', [
-                'reimbursement_id' => $reimbursement->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $this->expenseRecognition->syncRequest($reimbursement);
+        DB::afterCommit(fn () => rescue(fn () => $this->telegramNotifier->paymentRequestCreated($reimbursement)));
 
         try {
             ActivityLogService::logCreate($reimbursement);
         } catch (\Throwable $e) {
             \Log::error('Activity log gagal (reimbursement created)', [
-                'reimbursement_id' => $reimbursement->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        try {
-            $this->expenseRecognition->ensureForReimbursement($reimbursement);
-        } catch (\Throwable $e) {
-            \Log::error('Expense recognition gagal (reimbursement created)', [
                 'reimbursement_id' => $reimbursement->id,
                 'error' => $e->getMessage(),
             ]);
@@ -62,26 +47,12 @@ class ReimbursementObserver
             ]);
         }
 
-        if ($reimbursement->wasChanged(['status', 'amount', 'purpose', 'expense_date', 'proof_of_payment', 'paid_at'])) {
-            try {
-                $this->expenseRecognition->ensureForReimbursement($reimbursement);
-            } catch (\Throwable $e) {
-                \Log::error('Expense recognition gagal (reimbursement updated)', [
-                    'reimbursement_id' => $reimbursement->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+        if ($reimbursement->wasChanged(['status', 'amount', 'purpose', 'expense_date', 'proof_of_payment', 'paid_at', 'account_code', 'employee_id'])) {
+            $this->expenseRecognition->syncRequest($reimbursement);
         }
 
         if ($reimbursement->wasChanged('status')) {
-            try {
-                $this->telegramNotifier->paymentRequestStatusChanged($reimbursement, $reimbursement->status);
-            } catch (\Throwable $e) {
-                \Log::error('Telegram notify gagal (reimbursement updated)', [
-                    'reimbursement_id' => $reimbursement->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            DB::afterCommit(fn () => rescue(fn () => $this->telegramNotifier->paymentRequestStatusChanged($reimbursement, $reimbursement->status)));
         }
     }
 

@@ -12,6 +12,20 @@ use Illuminate\Support\Facades\Log;
 
 class ExpenseRecognitionService
 {
+    /** A paid request must not commit if the expense could not be posted. */
+    public function syncRequest(BudgetRequest|Cashbon|Reimbursement $request): void
+    {
+        $expense = match (true) {
+            $request instanceof BudgetRequest => $this->ensureForBudgetRequest($request),
+            $request instanceof Cashbon => $this->ensureForCashbon($request),
+            $request instanceof Reimbursement => $this->ensureForReimbursement($request),
+        };
+
+        if ($request->status === 'paid' && ! $expense) {
+            throw new \RuntimeException('Pengeluaran pengajuan gagal dicatat.');
+        }
+    }
+
     /**
      * Ensure a paid cashbon has exactly one linked Expense.
      * If cashbon leaves paid, remove the linked Expense.

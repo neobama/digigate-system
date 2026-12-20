@@ -15,20 +15,15 @@ class FinancialOverviewWidget extends BaseWidget
         $month = $now->month;
         $year = $now->year;
 
-        // Pemasukan: single source = incomes
-        // (invoice paid/delivered auto-post + manual incomes)
-        $invoiceIncome = Income::query()
-            ->whereNotNull('invoice_id')
+        $totals = Income::cashLedger()
             ->whereMonth('income_date', $month)
             ->whereYear('income_date', $year)
-            ->sum('amount');
+            ->selectRaw('SUM(CASE WHEN invoice_id IS NOT NULL THEN amount ELSE 0 END) AS receipts')
+            ->selectRaw('SUM(CASE WHEN invoice_id IS NULL THEN amount ELSE 0 END) AS manual')
+            ->first();
 
-        $manualIncome = Income::query()
-            ->whereNull('invoice_id')
-            ->whereMonth('income_date', $month)
-            ->whereYear('income_date', $year)
-            ->sum('amount');
-
+        $invoiceIncome = $totals->receipts ?? 0;
+        $manualIncome = $totals->manual ?? 0;
         $totalIncome = $invoiceIncome + $manualIncome;
 
         // Pengeluaran: single source = expenses
@@ -48,8 +43,8 @@ class FinancialOverviewWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-arrow-trending-down')
                 ->color('danger'),
 
-            Stat::make('Laba/Rugi Bulan Ini', 'Rp '.number_format($profit, 0, ',', '.'))
-                ->description($profit >= 0 ? 'Laba' : 'Rugi')
+            Stat::make('Selisih Bulan Ini', 'Rp '.number_format($profit, 0, ',', '.'))
+                ->description('Pemasukan dikurangi pengeluaran')
                 ->descriptionIcon($profit >= 0 ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down')
                 ->color($profit >= 0 ? 'success' : 'danger'),
         ];

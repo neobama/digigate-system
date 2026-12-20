@@ -50,6 +50,7 @@ class IncomeResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->cashLedger())
             ->columns([
                 Tables\Columns\TextColumn::make('income_date')
                     ->label('Tanggal')

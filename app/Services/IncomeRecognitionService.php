@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Income;
 use App\Models\Invoice;
-use Illuminate\Support\Facades\Log;
 
 class IncomeRecognitionService
 {
@@ -39,32 +38,14 @@ class IncomeRecognitionService
             ? $invoice->paid_date->toDateString()
             : now()->toDateString();
 
-        $amount = $amountPaid;
+        // Let write failures roll the payment transaction back.
+        $income = $existing ?? new Income(['invoice_id' => $invoice->id]);
+        $income->fill([
+            'description' => $description,
+            'income_date' => $incomeDate,
+            'amount' => $amountPaid,
+        ])->save();
 
-        try {
-            if ($existing) {
-                $existing->update([
-                    'description' => $description,
-                    'income_date' => $incomeDate,
-                    'amount' => $amount,
-                ]);
-
-                return $existing->fresh();
-            }
-
-            return Income::create([
-                'invoice_id' => $invoice->id,
-                'description' => $description,
-                'income_date' => $incomeDate,
-                'amount' => $amount,
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Failed to sync income for invoice', [
-                'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
+        return $income;
     }
 }

@@ -10,6 +10,8 @@ class EditCashbon extends EditRecord
 {
     protected static string $resource = CashbonResource::class;
 
+    protected ?bool $hasDatabaseTransactions = true;
+
     protected function getHeaderActions(): array
     {
         return [

@@ -38,17 +38,14 @@ class Invoice extends Model
     protected static function booted()
     {
         static::saving(function ($invoice) {
-            // Auto-calculate total_amount from items, discount, and shipping_cost
-            $subtotal = 0;
-            if ($invoice->items) {
-                foreach ($invoice->items as $item) {
+            // Recording a payment must not reprice a historical invoice.
+            if (! $invoice->exists || $invoice->isDirty(['items', 'discount', 'shipping_cost'])) {
+                $subtotal = 0;
+                foreach ($invoice->items ?? [] as $item) {
                     $subtotal += ($item['price'] ?? 0) * ($item['quantity'] ?? 1);
                 }
+                $invoice->total_amount = $subtotal - ($invoice->discount ?? 0) + ($invoice->shipping_cost ?? 0);
             }
-
-            $discount = $invoice->discount ?? 0;
-            $shippingCost = $invoice->shipping_cost ?? 0;
-            $invoice->total_amount = $subtotal - $discount + $shippingCost;
 
             // paid_date / status for payments are primarily managed by InvoicePaymentService.
             // Keep a safety net for legacy manual status flips without payment rows.

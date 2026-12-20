@@ -6,6 +6,7 @@ use App\Models\BudgetRequest;
 use App\Services\ActivityLogService;
 use App\Services\ExpenseRecognitionService;
 use App\Services\TelegramNotifier;
+use Illuminate\Support\Facades\DB;
 
 class BudgetRequestObserver
 {
@@ -16,28 +17,13 @@ class BudgetRequestObserver
 
     public function created(BudgetRequest $budgetRequest): void
     {
-        try {
-            $this->telegramNotifier->paymentRequestCreated($budgetRequest);
-        } catch (\Throwable $e) {
-            \Log::error('Telegram notify gagal (budget request created)', [
-                'budget_request_id' => $budgetRequest->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
+        $this->expenseRecognition->syncRequest($budgetRequest);
+        DB::afterCommit(fn () => rescue(fn () => $this->telegramNotifier->paymentRequestCreated($budgetRequest)));
 
         try {
             ActivityLogService::logCreate($budgetRequest);
         } catch (\Throwable $e) {
             \Log::error('Activity log gagal (budget request created)', [
-                'budget_request_id' => $budgetRequest->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
-
-        try {
-            $this->expenseRecognition->ensureForBudgetRequest($budgetRequest);
-        } catch (\Throwable $e) {
-            \Log::error('Expense recognition gagal (budget request created)', [
                 'budget_request_id' => $budgetRequest->id,
                 'error' => $e->getMessage(),
             ]);
@@ -65,31 +51,19 @@ class BudgetRequestObserver
             'status',
             'amount',
             'budget_name',
+            'account_code',
+            'employee_id',
             'paid_at',
             'realized_amount',
             'realization_notes',
             'realization_submitted_at',
             'realization_proof_images',
         ])) {
-            try {
-                $this->expenseRecognition->ensureForBudgetRequest($budgetRequest);
-            } catch (\Throwable $e) {
-                \Log::error('Expense recognition gagal (budget request updated)', [
-                    'budget_request_id' => $budgetRequest->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            $this->expenseRecognition->syncRequest($budgetRequest);
         }
 
         if ($budgetRequest->wasChanged('status')) {
-            try {
-                $this->telegramNotifier->paymentRequestStatusChanged($budgetRequest, $budgetRequest->status);
-            } catch (\Throwable $e) {
-                \Log::error('Telegram notify gagal (budget request updated)', [
-                    'budget_request_id' => $budgetRequest->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            DB::afterCommit(fn () => rescue(fn () => $this->telegramNotifier->paymentRequestStatusChanged($budgetRequest, $budgetRequest->status)));
         }
     }
 

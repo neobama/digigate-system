@@ -450,7 +450,7 @@ TXT;
             'documents' => ['label' => 'Dokumen', 'url' => DocumentResource::getUrl('index', [], true, 'admin')],
             'salary_payments' => ['label' => 'Pembayaran Gaji', 'url' => SalaryPaymentResource::getUrl('index', [], true, 'admin')],
             'activity_logs' => ['label' => 'Activity Log', 'url' => ActivityLogResource::getUrl('index', [], true, 'admin')],
-            'backup' => ['label' => 'Backup Data', 'url' => BackupData::getUrl([], true, 'admin')],
+            'backup' => ['label' => 'Ekspor Data Operasional (Excel)', 'url' => BackupData::getUrl([], true, 'admin')],
             default => null,
         };
     }

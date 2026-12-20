@@ -199,37 +199,13 @@ class TelegramBotHandler
         }
 
         try {
-            if ($action === 'apr') {
-                if ($request->status !== 'pending') {
-                    $this->telegram->answerCallbackQuery($callbackId, 'Status sudah '.$request->status, true);
-
-                    return;
-                }
-                $request->update(['status' => 'approved']);
-                $label = 'Approved';
-                $nextStatus = 'approved';
-            } elseif ($action === 'rej') {
-                if ($request->status !== 'pending') {
-                    $this->telegram->answerCallbackQuery($callbackId, 'Status sudah '.$request->status, true);
-
-                    return;
-                }
-                $request->update(['status' => 'rejected']);
-                $label = 'Rejected';
-                $nextStatus = 'rejected';
-            } else { // pay
-                if ($request->status !== 'approved') {
-                    $this->telegram->answerCallbackQuery($callbackId, 'Set Paid hanya untuk yang sudah approved.', true);
-
-                    return;
-                }
-                $request->update([
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                ]);
-                $label = 'Paid';
-                $nextStatus = 'paid';
-            }
+            $nextStatus = match ($action) {
+                'apr' => 'approved',
+                'rej' => 'rejected',
+                'pay' => 'paid',
+            };
+            app(PaymentRequestService::class)->transition($request, $nextStatus);
+            $label = ucfirst($nextStatus);
 
             $this->telegram->answerCallbackQuery($callbackId, "Berhasil: {$label}");
 
@@ -239,12 +215,14 @@ class TelegramBotHandler
             if ($messageId > 0) {
                 $this->telegram->editMessageText($chatId, $messageId, $originalText.$suffix, $keyboard);
             }
+        } catch (\InvalidArgumentException $e) {
+            $this->telegram->answerCallbackQuery($callbackId, 'Status sudah berubah. Periksa kembali pengajuan.', true);
         } catch (\Throwable $e) {
             Log::error('Telegram callback action failed', [
                 'data' => $data,
                 'error' => $e->getMessage(),
             ]);
-            $this->telegram->answerCallbackQuery($callbackId, 'Gagal memproses. Coba lagi.', true);
+            $this->telegram->answerCallbackQuery($callbackId, 'Periksa status pengajuan dan pengeluaran sebelum mencoba kembali.', true);
         }
     }
 }

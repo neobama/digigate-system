@@ -18,6 +18,7 @@ class ListCashbons extends ListRecords
                 ->label('Tambah Pinjaman Term')
                 ->icon('heroicon-o-banknotes')
                 ->model(Cashbon::class)
+                ->databaseTransaction()
                 ->form(CashbonResource::getTermLoanFormSchema())
                 ->mutateFormDataUsing(function (array $data): array {
                     $data['is_term_loan'] = true;

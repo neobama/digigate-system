@@ -52,7 +52,7 @@ class AgentApiService
                     ->whereYear('expense_date', now($tz)->year)
                     ->whereMonth('expense_date', now($tz)->month)
                     ->sum('amount'),
-                'income_this_month' => Income::query()
+                'income_this_month' => Income::cashLedger()
                     ->whereYear('income_date', now($tz)->year)
                     ->whereMonth('income_date', now($tz)->month)
                     ->sum('amount'),
@@ -495,7 +495,7 @@ class AgentApiService
      */
     public function incomes(?string $from = null, ?string $to = null, ?string $q = null, int $limit = 100): array
     {
-        $query = Income::query()->with('invoice:id,invoice_number,client_name')->latest('income_date');
+        $query = Income::cashLedger()->with('invoice:id,invoice_number,client_name')->latest('income_date');
         if ($from) {
             $query->whereDate('income_date', '>=', $from);
         }
@@ -789,7 +789,7 @@ class AgentApiService
         $month ??= (int) $now->month;
         $year ??= (int) $now->year;
 
-        $income = (float) Income::query()
+        $income = (float) Income::cashLedger()
             ->whereYear('income_date', $year)
             ->whereMonth('income_date', $month)
             ->sum('amount');

@@ -35,10 +35,10 @@ class InvoiceObserver
         }
 
         if ($invoice->wasChanged('total_amount') && $invoice->payments()->exists() && $invoice->status !== 'cancelled') {
-            // Recalculate paid/partial status if line items change after payments exist.
-            $this->paymentService->syncInvoiceFromPayments($invoice);
-
-            return;
+            // This update event fires before syncOriginal(). Saving the same
+            // dirty model again would recursively trigger this branch.
+            $this->paymentService->syncInvoiceFromPayments($invoice->fresh());
+            $invoice->refresh();
         }
 
         if ($invoice->wasChanged(['status', 'amount_paid', 'paid_date', 'invoice_number', 'client_name'])) {

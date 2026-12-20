@@ -2,6 +2,8 @@
 
 namespace App\Filament\Support;
 
+use App\Services\PaymentRequestService;
+use Filament\Notifications\Notification;
 use Filament\Tables\Actions\Action;
 use Illuminate\Database\Eloquent\Model;
 
@@ -29,9 +31,7 @@ final class PaymentRequestApprovalActions
                 ->icon('heroicon-o-check-circle')
                 ->color('success')
                 ->visible(fn (?Model $record) => $canAct($record, 'pending'))
-                ->action(function (Model $record): void {
-                    $record->update(['status' => 'approved']);
-                })
+                ->action(fn (Model $record, Action $action) => self::transition($record, $action, 'approved'))
                 ->successNotificationTitle("{$subject} approved")
                 ->refreshAfter(),
             Action::make('reject')
@@ -39,9 +39,7 @@ final class PaymentRequestApprovalActions
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
                 ->visible(fn (?Model $record) => $canAct($record, 'pending'))
-                ->action(function (Model $record): void {
-                    $record->update(['status' => 'rejected']);
-                })
+                ->action(fn (Model $record, Action $action) => self::transition($record, $action, 'rejected'))
                 ->successNotificationTitle("{$subject} rejected")
                 ->refreshAfter(),
             Action::make('markAsPaid')
@@ -52,14 +50,21 @@ final class PaymentRequestApprovalActions
                 ->requiresConfirmation()
                 ->modalHeading("Set Paid — {$subject}")
                 ->modalDescription('Status akan jadi Paid dan pengeluaran otomatis tercatat di laporan keuangan.')
-                ->action(function (Model $record): void {
-                    $record->update([
-                        'status' => 'paid',
-                        'paid_at' => now(),
-                    ]);
-                })
+                ->action(fn (Model $record, Action $action) => self::transition($record, $action, 'paid'))
                 ->successNotificationTitle("{$subject} marked as paid")
                 ->refreshAfter(),
         ];
+    }
+
+    private static function transition(Model $record, Action $action, string $status): void
+    {
+        try {
+            app(PaymentRequestService::class)->transition($record, $status);
+        } catch (\Throwable $e) {
+            report($e);
+            Notification::make()->danger()->title('Perubahan tidak tersimpan')
+                ->body('Muat ulang dan periksa status serta pengeluaran sebelum mencoba kembali.')->send();
+            $action->halt();
+        }
     }
 }

@@ -13,7 +13,9 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceResource extends Resource
 {
@@ -83,7 +85,7 @@ class InvoiceResource extends Resource
                         ->default('proforma')
                         ->required()
                         ->disabled()
-                        ->dehydrated()
+                        ->dehydrated(false)
                         ->helperText('Status pembayaran diubah lewat aksi Catat Pembayaran / Set Lunas. Alur: Proforma → Partially Paid → Paid → Surat Jalan → Delivered.'),
                     Forms\Components\Placeholder::make('payment_summary')
                         ->label('Ringkasan Pembayaran')
@@ -185,6 +187,8 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid', 'paid'], true)
                         && $record->remainingAmount() > 0.009)
                     ->form([
+                        Forms\Components\Hidden::make('payment_id')
+                            ->default(fn () => (string) Str::uuid())->required()->uuid(),
                         Forms\Components\Placeholder::make('remaining_info')
                             ->label('Sisa tagihan')
                             ->content(fn (Invoice $record) => 'Rp '.number_format($record->remainingAmount(), 0, ',', '.')),
@@ -218,7 +222,7 @@ class InvoiceResource extends Resource
                             app(InvoicePaymentService::class)->recordPayment($record, $data);
                             Notification::make()->success()->title('Pembayaran tercatat')->send();
                         } catch (\InvalidArgumentException $e) {
-                            Notification::make()->danger()->title($e->getMessage())->send();
+                            throw ValidationException::withMessages(['mountedTableActionsData.0.amount' => $e->getMessage()]);
                         }
                     })
                     ->refreshAfter(),
@@ -233,8 +237,10 @@ class InvoiceResource extends Resource
                     ->modalDescription(fn (Invoice $record) => 'Catat pelunasan sisa Rp '.number_format($record->remainingAmount(), 0, ',', '.').'?')
                     ->action(function (Invoice $record) {
                         try {
-                            app(InvoicePaymentService::class)->markFullyPaid($record);
-                            Notification::make()->success()->title('Invoice lunas')->send();
+                            $payment = app(InvoicePaymentService::class)->markFullyPaid($record);
+                            Notification::make()->success()
+                                ->title($payment ? 'Invoice lunas' : 'Tidak ada sisa tagihan. Pembayaran tidak ditambahkan.')
+                                ->send();
                         } catch (\InvalidArgumentException $e) {
                             Notification::make()->danger()->title($e->getMessage())->send();
                         }
@@ -258,11 +264,15 @@ class InvoiceResource extends Resource
                     ->modalHeading('Set Delivered')
                     ->modalDescription('Pastikan barang sudah dikirim. Status akan diubah ke Delivered (surat jalan sudah digenerate).')
                     ->action(function (Invoice $record) {
-                        $updateData = ['status' => 'delivered'];
-                        if (!$record->paid_date) {
-                            $updateData['paid_date'] = now();
-                        }
-                        $record->update($updateData);
+                        DB::transaction(function () use ($record) {
+                            $invoice = Invoice::lockForUpdate()->findOrFail($record->id);
+                            if ($invoice->status !== 'paid' || ! $invoice->isFullyPaid()) {
+                                Notification::make()->danger()->title('Periksa kembali status pembayaran invoice.')->send();
+
+                                return;
+                            }
+                            $invoice->update(['status' => 'delivered']);
+                        });
                     })
                     ->refreshAfter(),
                 Tables\Actions\Action::make('generateProformaPdf')

@@ -8,10 +8,13 @@ use App\Models\SalaryPayment;
 use App\Models\SalaryPaymentAdjustment;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class EditSalaryPayment extends EditRecord
 {
     protected static string $resource = SalaryPaymentResource::class;
+
+    protected ?bool $hasDatabaseTransactions = true;
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
@@ -62,6 +65,11 @@ class EditSalaryPayment extends EditRecord
 
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
+        $record = SalaryPayment::lockForUpdate()->findOrFail($record->id);
+        if ($record->status !== 'draft') {
+            throw ValidationException::withMessages(['data.month' => 'Slip yang sudah dibayar tidak dapat diubah.']);
+        }
+
         $adjustments = $data['adjustments'] ?? [];
         unset($data['adjustments']);
 

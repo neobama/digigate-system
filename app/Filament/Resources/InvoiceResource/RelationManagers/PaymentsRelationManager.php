@@ -10,6 +10,8 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PaymentsRelationManager extends RelationManager
 {
@@ -22,6 +24,8 @@ class PaymentsRelationManager extends RelationManager
     public function form(Form $form): Form
     {
         return $form->schema([
+            Forms\Components\Hidden::make('payment_id')
+                ->default(fn () => (string) Str::uuid())->required()->uuid(),
             Forms\Components\TextInput::make('amount')
                 ->label('Nominal')
                 ->numeric()
@@ -67,18 +71,16 @@ class PaymentsRelationManager extends RelationManager
                     ->label('Catat Pembayaran')
                     ->visible(fn () => in_array($this->getOwnerRecord()->status, ['proforma', 'partially_paid', 'paid'], true)
                         && $this->getOwnerRecord()->remainingAmount() > 0.009)
-                    ->mutateFormDataUsing(function (array $data): array {
-                        $invoice = $this->getOwnerRecord();
-                        $remaining = $invoice->remainingAmount();
-                        $data['amount'] = min((float) $data['amount'], $remaining);
-
-                        return $data;
-                    })
                     ->using(function (array $data): Model {
-                        return app(InvoicePaymentService::class)->recordPayment(
-                            $this->getOwnerRecord(),
-                            $data
-                        );
+                        try {
+                            $payment = app(InvoicePaymentService::class)->recordPayment($this->getOwnerRecord(), $data);
+                        } catch (\InvalidArgumentException $e) {
+                            throw ValidationException::withMessages(['mountedTableActionsData.0.amount' => $e->getMessage()]);
+                        }
+
+                        $this->getOwnerRecord()->refresh();
+
+                        return $payment;
                     })
                     ->successNotificationTitle('Pembayaran tercatat'),
             ])
@@ -88,6 +90,7 @@ class PaymentsRelationManager extends RelationManager
                     ->action(function (Model $record) {
                         try {
                             app(InvoicePaymentService::class)->deletePayment($record);
+                            $this->getOwnerRecord()->refresh();
                             Notification::make()->success()->title('Pembayaran dihapus')->send();
                         } catch (\InvalidArgumentException $e) {
                             Notification::make()->danger()->title($e->getMessage())->send();

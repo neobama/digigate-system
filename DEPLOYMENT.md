@@ -59,6 +59,41 @@ sudo systemctl reload nginx
 
 ## 🔄 Update Application (Best Practice)
 
+### Gerbang rilis keuangan dan uji pemulihan
+
+Perubahan laporan kas Fase 1 tidak memerlukan migrasi atau penulisan ulang histori.
+Penerimaan invoice dibaca dari `invoice_payments.paid_at`, bukan dari tanggal
+ringkasan kumulatif `incomes`. Entri manual tetap memakai `incomes.income_date`.
+Pada API daftar pemasukan, ID baris invoice kini merupakan UUID pembayaran;
+gunakan `invoice_id` untuk mengelompokkan cicilan. Ekspor lama bisa berbeda per bulan.
+
+1. Ambil snapshot database konsisten dan salinan berkas (S3 atau disk publik)
+   pada titik waktu yang sama. Simpan di lokasi terpisah dengan akses terbatas.
+   Catat waktu, revisi aplikasi, jumlah baris tabel utama dan total pembayaran
+   per bulan dari snapshot. Excel **Ekspor Data Operasional** bukan backup.
+2. Pulihkan ke database kosong **terisolasi**, bukan database aktif. Gunakan
+   lingkungan `staging` dengan konfigurasi baru, tanpa cache konfigurasi produksi.
+   Nonaktifkan Telegram, scheduler, dan worker. Arahkan disk ke salinan berkas
+   dengan akses baca saja. Jangan jalankan `migrate:fresh` atau seeder.
+3. Jalankan `php artisan backup:verify-restore --disk=s3_public` (atau `--disk=public`
+   untuk salinan lokal). Pemeriksaan ini membaca jumlah baris, metadata dokumen,
+   foto absen dan logbook, bukti pengeluaran, reimbursement dan anggaran, lalu
+   menjalankan rekonsiliasi. Biaya permintaan storage mengikuti jumlah referensi.
+   Bandingkan hasil dengan snapshot. Buka sampel file dan cocokkan isi dengan sumber:
+   ukuran yang sama tidak menjamin isi yang sama. Periksa juga objek di luar cakupan
+   pemeriksaan, termasuk bukti tugas. Catat lama pemulihan dan usia data.
+4. `php artisan finance:reconcile --details` hanya membaca data. Periksa setiap ID
+   yang dilaporkan terhadap bukti asli. Kode keluar 0 berarti pemeriksaan lulus,
+   1 berarti ada temuan/kegagalan. Jangan menjalankan backfill otomatis atau
+   mengulangi transfer karena ada selisih. Pemeriksaan ini bukan pencocokan rekening bank.
+5. Uji di MySQL staging dengan data sintetis: catat DP Rp3 juta pada November dan
+   pelunasan Rp7 juta pada Desember. Bandingkan dashboard, daftar pemasukan, API dan
+   Excel. Coba lunasi invoice lain bersamaan dari dua sesi; pastikan hanya ada satu
+   pelunasan. Uji pula persetujuan dan pencatatan gaji. Tahan rilis jika ada selisih.
+6. Sesudah rilis, ulangi rekonsiliasi saat transaksi sepi. Jika perlu rollback kode,
+   pertahankan transaksi baru dan rekonsiliasi kembali. Jangan menimpa database
+   aktif dengan snapshot lama tanpa rencana pemulihan transaksi setelah snapshot.
+
 ### Opsi 1: Menggunakan Script Update (Recommended)
 
 ```bash
