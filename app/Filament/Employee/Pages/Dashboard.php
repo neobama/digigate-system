@@ -2,6 +2,7 @@
 
 namespace App\Filament\Employee\Pages;
 
+use App\Enums\EmployeeRole;
 use App\Filament\Employee\Resources\ExpenseResource;
 use App\Filament\Employee\Resources\IncomeResource;
 use App\Filament\Employee\Resources\InvoiceResource;
@@ -78,11 +79,19 @@ class Dashboard extends BaseDashboard
             'teamPending' => $employee->isSupervisor()
                 ? LeaveRequest::where('employee_id', '!=', $employee->id)->where('status', 'pending')->count()
                 : null,
-            'finance' => $employee->isFinance() ? [
-                'Pemasukan' => IncomeResource::getUrl(),
-                'Pengeluaran' => ExpenseResource::getUrl(),
-                'Invoice' => InvoiceResource::getUrl(),
-            ] : [],
+            'roleLinks' => match ($employee->role) {
+                EmployeeRole::Finance => [
+                    'Pemasukan' => IncomeResource::getUrl(),
+                    'Pengeluaran' => ExpenseResource::getUrl(),
+                    'Invoice' => InvoiceResource::getUrl(),
+                ],
+                EmployeeRole::Technical => [
+                    'Invoice' => TechnicalInvoices::getUrl(),
+                    'Cek perakitan' => MyAssembly::getUrl(),
+                ],
+                EmployeeRole::Employee => ['Cek perakitan' => MyAssembly::getUrl()],
+                default => [],
+            },
             'details' => [
                 'cashbon' => ['Jatah kasbon', 'banknotes', CashbonAllowanceWidget::class],
                 'calendar' => ['Kalender', 'calendar-days', EmployeeTaskCalendarWidget::class],

@@ -50,7 +50,7 @@ class EmployeeResource extends Resource
                         ->options(\App\Enums\EmployeeRole::options())
                         ->default(\App\Enums\EmployeeRole::Employee->value)
                         ->required()
-                        ->helperText('Supervisor: pantau kalender/logbook/absen tim + approve izin. Finance: pemasukan/pengeluaran/invoice + fitur karyawan.'),
+                        ->helperText('Teknis: lihat nomor invoice, pelanggan dan barang tanpa harga. Supervisor: pantau pekerjaan dan absensi tim serta setujui izin. Finance: kelola pemasukan, pengeluaran dan invoice.'),
                     Forms\Components\TextInput::make('phone_number')
                         ->label('Nomor HP')
                         ->tel()
@@ -138,6 +138,7 @@ class EmployeeResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn ($state) => $state?->label() ?? '-')
                     ->color(fn ($state) => match ($state) {
+                        \App\Enums\EmployeeRole::Technical => 'primary',
                         \App\Enums\EmployeeRole::Finance => 'success',
                         \App\Enums\EmployeeRole::Supervisor => 'info',
                         default => 'gray',

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Employee\Widgets;
 
+use App\Filament\Support\TechnicalInvoiceTable;
 use App\Models\Invoice;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -15,14 +16,26 @@ class UnassembledInvoicesWidget extends BaseWidget
 
     public function table(Table $table): Table
     {
+        $employee = auth()->user()?->employee;
+        $query = Invoice::withAssemblySlots();
+        $table
+            ->heading('Siap dirakit')
+            ->description('Invoice yang masih memiliki unit untuk dirakit.')
+            ->queryStringIdentifier('assemblyQueue')
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(10);
+
+        if ($employee?->isTechnical()) {
+            return TechnicalInvoiceTable::configure($table, $query);
+        }
+
+        $finance = $employee?->isFinance() ?? false;
+        if (! $finance) {
+            $query->select(['id', 'invoice_number', 'items']);
+        }
+
         return $table
-            ->heading('Invoice Paid yang Belum Dirakit')
-            ->description('Daftar invoice yang sudah dibayar dan siap untuk dirakit')
-            ->query(
-                Invoice::query()
-                    ->withAssemblySlots()
-                    ->withCount('assemblies')
-            )
+            ->query($query->withCount('assemblies'))
             ->columns([
                 Tables\Columns\TextColumn::make('invoice_number')
                     ->label('Nomor Invoice')
@@ -30,18 +43,22 @@ class UnassembledInvoicesWidget extends BaseWidget
                     ->sortable()
                     ->weight('bold'),
                 Tables\Columns\TextColumn::make('client_name')
+                    ->visible($finance)
                     ->label('Client')
                     ->searchable()
                     ->sortable(),
                 Tables\Columns\TextColumn::make('po_number')
+                    ->visible($finance)
                     ->label('PO Number')
                     ->searchable()
                     ->default('-'),
                 Tables\Columns\TextColumn::make('invoice_date')
+                    ->visible($finance)
                     ->label('Tanggal Invoice')
                     ->date('d/m/Y')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('total_amount')
+                    ->visible($finance)
                     ->label('Total')
                     ->money('IDR')
                     ->sortable(),
@@ -51,15 +68,13 @@ class UnassembledInvoicesWidget extends BaseWidget
                     ->badge()
                     ->color('warning'),
                 Tables\Columns\BadgeColumn::make('status')
+                    ->visible($finance)
                     ->label('Status')
                     ->colors([
                         'success' => 'paid',
                     ]),
             ])
-            ->defaultSort('invoice_date', 'desc')
-            ->queryStringIdentifier('assemblyQueue')
-            ->paginated([10, 25, 50])
-            ->defaultPaginationPageOption(10);
+            ->defaultSort('invoice_date', 'desc');
     }
 }
 

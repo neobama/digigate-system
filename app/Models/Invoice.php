@@ -12,6 +12,8 @@ class Invoice extends Model
 {
     use HasUuids;
 
+    public const ASSEMBLY_STATUSES = ['paid', 'delivered'];
+
     protected $fillable = [
         'invoice_number',
         'client_name',
@@ -172,7 +174,7 @@ class Invoice extends Model
         };
 
         return $query
-            ->whereIn('status', ['paid', 'delivered'])
+            ->whereIn('status', self::ASSEMBLY_STATUSES)
             ->where(function (Builder $eligible) use ($capacity, $currentInvoiceId) {
                 $eligible->whereRaw("(SELECT COUNT(*) FROM assemblies WHERE assemblies.invoice_id = invoices.id) < ($capacity)");
                 if ($currentInvoiceId !== null) {

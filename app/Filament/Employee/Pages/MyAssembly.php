@@ -5,6 +5,7 @@ namespace App\Filament\Employee\Pages;
 use App\Models\Assembly;
 use App\Models\Component;
 use App\Services\AssemblyInvoiceValidator;
+use App\Services\DeviceTypeCatalog;
 use App\Support\AssemblySerialNumberGenerator;
 use Filament\Forms;
 use Filament\Pages\Page;
@@ -25,11 +26,14 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->query(Assembly::query())
+            ->query(Assembly::with('invoice:id,invoice_number'))
+            ->defaultSort('assembly_date', 'desc')
+            ->searchPlaceholder('SN perangkat, SN komponen, invoice atau produk')
+            ->recordAction('view')
             ->columns([
                 Tables\Columns\TextColumn::make('serial_number')
-                    ->label('Serial Number')
-                    ->searchable()
+                    ->label('SN perangkat')
+                    ->searchable(['serial_number', 'sn_details'])
                     ->sortable(),
                 Tables\Columns\TextColumn::make('invoice.invoice_number')
                     ->label('Invoice')
@@ -38,13 +42,13 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
                     ->label('Produk')
                     ->searchable(),
                 Tables\Columns\TextColumn::make('assembly_date')
-                    ->label('Tanggal Assembly')
-                    ->date()
+                    ->label('Tanggal perakitan')
+                    ->date('d M Y')
                     ->sortable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('product_type')
-                    ->options(fn () => \App\Services\DeviceTypeCatalog::deviceTypeOptions(false)),
+                    ->options(fn () => DeviceTypeCatalog::deviceTypeOptions(false)),
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
@@ -66,7 +70,7 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
                         
                         Forms\Components\Select::make('product_type')
                             ->label('Produk Yang Dirakit')
-                            ->options(fn () => \App\Services\DeviceTypeCatalog::productTypeOptions())
+                            ->options(fn () => DeviceTypeCatalog::productTypeOptions())
                             ->live()
                             ->afterStateUpdated(fn (Forms\Set $set) => $set('sn_details', []))
                             ->required()
@@ -79,7 +83,7 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
 
                         Forms\Components\Section::make('Pilih Serial Number Komponen')
                             ->description('Slot mengikuti BOM tipe perangkat yang didefinisikan admin. Pilih produk dulu.')
-                            ->schema(\App\Services\DeviceTypeCatalog::assemblySnDetailFields())
+                            ->schema(DeviceTypeCatalog::assemblySnDetailFields())
                             ->visible(fn (Forms\Get $get) => filled($get('product_type')))
                     ])
                     ->mutateFormDataUsing(function (array $data): array {
@@ -106,7 +110,20 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
                     }),
             ])
             ->actions([
-                Tables\Actions\ViewAction::make(),
+                Tables\Actions\ViewAction::make()
+                    ->label('Cek komponen')
+                    ->modalHeading(fn (Assembly $record) => 'Perakitan · '.$record->serial_number)
+                    ->modalWidth('2xl')
+                    ->modalContent(function (Assembly $record) {
+                        $serials = array_filter($record->sn_details ?? [], fn ($sn) => filled($sn));
+
+                        return view('filament.employee.components.assembly-details', [
+                            'assembly' => $record,
+                            'serials' => $serials,
+                            'components' => Component::whereIn('sn', array_values($serials))
+                                ->get(['sn', 'name', 'status'])->keyBy('sn'),
+                        ]);
+                    }),
             ]);
     }
 }

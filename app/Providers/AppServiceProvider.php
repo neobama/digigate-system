@@ -10,6 +10,7 @@ use App\Models\Cashbon;
 use App\Models\Invoice;
 use App\Models\Reimbursement;
 use App\Models\Task;
+use App\Models\User;
 use App\Observers\AssemblyObserver;
 use App\Observers\AttendanceObserver;
 use App\Observers\BudgetRequestObserver;
@@ -19,6 +20,7 @@ use App\Observers\ReimbursementObserver;
 use App\Observers\TaskObserver;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Auth\Events\Login;
@@ -43,6 +45,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         FilamentActions::registerMacros();
+
+        Gate::define('manage-invoices', fn (User $user): bool => $user->employee === null || $user->employee->isFinance());
 
         // Force HTTPS jika APP_ENV production dan APP_URL menggunakan HTTPS
         if (config('app.env') === 'production' && str_starts_with(config('app.url'), 'https://')) {

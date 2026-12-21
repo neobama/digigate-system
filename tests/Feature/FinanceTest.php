@@ -289,6 +289,7 @@ class FinanceTest extends TestCase
 
     public function test_admin_payment_form_and_income_table_use_individual_receipts(): void
     {
+        DB::statement('CREATE TABLE assemblies (id TEXT PRIMARY KEY, invoice_id TEXT REFERENCES invoices(id))');
         DB::table('users')->insert(['id' => 'admin', 'name' => 'Admin']);
         $this->actingAs(User::firstOrFail());
         $invoice = $this->invoice();

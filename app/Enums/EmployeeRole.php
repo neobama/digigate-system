@@ -5,6 +5,7 @@ namespace App\Enums;
 enum EmployeeRole: string
 {
     case Employee = 'employee';
+    case Technical = 'technical';
     case Finance = 'finance';
     case Supervisor = 'supervisor';
 
@@ -12,6 +13,7 @@ enum EmployeeRole: string
     {
         return match ($this) {
             self::Employee => 'Karyawan',
+            self::Technical => 'Teknis',
             self::Finance => 'Finance',
             self::Supervisor => 'Supervisor',
         };

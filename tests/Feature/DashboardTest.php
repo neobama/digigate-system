@@ -90,7 +90,16 @@ class DashboardTest extends TestCase
     {
         $this->employee();
         $this->get(EmployeeDashboard::getUrl())->assertOk()->assertSee('digigate.css')
-            ->assertSee('Tugas saya hari ini')->assertSee('Pengajuan')->assertDontSee('Laporan Keuangan');
+            ->assertSee('Tugas saya hari ini')->assertSee('Pengajuan')->assertDontSee('Laporan Keuangan')
+            ->assertSee('Cek perakitan')->assertDontSee('/employee/technical-invoices', false);
+    }
+
+    public function test_technical_employee_has_assembly_and_read_only_invoice_shortcuts(): void
+    {
+        $this->employee('technical');
+        $this->get(EmployeeDashboard::getUrl())->assertOk()
+            ->assertSee('Cek perakitan')->assertSee('/employee/technical-invoices', false)
+            ->assertDontSee('/employee/invoices', false)->assertDontSee('Pemasukan');
     }
 
     public function test_admin_sees_cash_basis_and_actionable_totals_in_three_queries(): void

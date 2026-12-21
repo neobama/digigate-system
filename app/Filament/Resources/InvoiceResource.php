@@ -112,8 +112,12 @@ class InvoiceResource extends Resource
     
     public static function table(Table $table): Table
     {
+        $showAssembly = static::class === self::class;
+
         return $table
-            ->modifyQueryUsing(fn (Builder $query) => $query->with('billingDocuments:id,related_invoice_id,name,file_name,category'))
+            ->modifyQueryUsing(fn (Builder $query) => $query
+                ->with('billingDocuments:id,related_invoice_id,name,file_name,category')
+                ->when($showAssembly, fn (Builder $query) => $query->withCount('assemblies')))
             ->columns([
                 Tables\Columns\TextColumn::make('invoice_number')->label('Nomor invoice')->searchable(),
                 Tables\Columns\TextColumn::make('client_name')->label('Klien')->searchable(),
@@ -132,6 +136,23 @@ class InvoiceResource extends Resource
                         'info' => 'delivered',
                         'danger' => 'cancelled',
                     ]),
+                Tables\Columns\TextColumn::make('assembly_progress')
+                    ->visible($showAssembly)
+                    ->label('Perakitan')
+                    ->placeholder('—')
+                    ->badge()
+                    ->state(fn (Invoice $record) => match (true) {
+                        ! in_array($record->status, Invoice::ASSEMBLY_STATUSES, true) => null,
+                        $record->assemblyCount() === 0 => 'Belum',
+                        $record->canCreateMoreAssemblies() => 'Sebagian',
+                        default => 'Lengkap',
+                    })
+                    ->formatStateUsing(fn (string $state, Invoice $record) => "{$state} · {$record->assemblyCount()}/{$record->expectedAssemblyCount()}")
+                    ->color(fn (string $state) => match ($state) {
+                        'Lengkap' => 'success',
+                        'Sebagian' => 'info',
+                        default => 'warning',
+                    }),
                 Tables\Columns\TextColumn::make('invoice_date')->label('Tanggal')->date('d M Y'),
             ])
             ->filters([
@@ -143,6 +164,16 @@ class InvoiceResource extends Resource
                 Tables\Filters\Filter::make('ready_for_assembly')
                     ->label('Siap dirakit')
                     ->query(fn (Builder $query) => $query->withAssemblySlots()),
+                Tables\Filters\TernaryFilter::make('has_assembly')
+                    ->visible($showAssembly)
+                    ->label('Perakitan (lunas atau terkirim)')
+                    ->placeholder('Semua invoice')
+                    ->trueLabel('Sudah ada perakitan')
+                    ->falseLabel('Belum ada perakitan')
+                    ->queries(
+                        true: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)->has('assemblies'),
+                        false: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)->doesntHave('assemblies'),
+                    ),
                 Tables\Filters\Filter::make('invoice_date')
                     ->form([
                         Forms\Components\Select::make('month')

@@ -103,6 +103,11 @@ class Employee extends Model
         return $amount <= $remaining;
     }
 
+    public function isTechnical(): bool
+    {
+        return $this->role === EmployeeRole::Technical;
+    }
+
     public function isFinance(): bool
     {
         return $this->role === EmployeeRole::Finance;

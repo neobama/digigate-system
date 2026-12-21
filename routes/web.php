@@ -10,14 +10,16 @@ use App\Http\Controllers\SalarySlipController;
 //     return view('welcome');
 // });
 
-Route::get('/invoices/{invoice}/proforma-pdf', [InvoicePdfController::class, 'proforma'])
-    ->name('invoices.proforma.pdf');
+Route::middleware('can:manage-invoices')->group(function () {
+    Route::get('/invoices/{invoice}/proforma-pdf', [InvoicePdfController::class, 'proforma'])
+        ->name('invoices.proforma.pdf');
 
-Route::get('/invoices/{invoice}/paid-pdf', [InvoicePdfController::class, 'paid'])
-    ->name('invoices.paid.pdf');
+    Route::get('/invoices/{invoice}/paid-pdf', [InvoicePdfController::class, 'paid'])
+        ->name('invoices.paid.pdf');
 
-Route::get('/invoices/{invoice}/surat-jalan-pdf', [InvoicePdfController::class, 'suratJalan'])
-    ->name('invoices.surat-jalan.pdf');
+    Route::get('/invoices/{invoice}/surat-jalan-pdf', [InvoicePdfController::class, 'suratJalan'])
+        ->name('invoices.surat-jalan.pdf');
+});
 
 Route::get('/employees/{employee}/salary-slip', [SalarySlipController::class, 'show'])
     ->name('employee.salary-slip');

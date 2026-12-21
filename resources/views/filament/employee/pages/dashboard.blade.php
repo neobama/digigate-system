@@ -24,9 +24,9 @@
             </div>
             @if ($teamPending !== null)
                 <a class="dg-button" href="{{ $requests[0][2] }}"><x-filament::icon icon="heroicon-o-users" />{{ $teamPending }} pengajuan tim menunggu</a>
-            @elseif ($finance)
+            @elseif ($roleLinks)
                 <div class="dg-tools">
-                    @foreach ($finance as $label => $url)
+                    @foreach ($roleLinks as $label => $url)
                         <a class="dg-button" href="{{ $url }}">{{ $label }}</a>
                     @endforeach
                 </div>

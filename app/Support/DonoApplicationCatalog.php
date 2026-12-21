@@ -15,6 +15,7 @@ use App\Filament\Employee\Pages\MyLogbook;
 use App\Filament\Employee\Pages\MyReimbursement;
 use App\Filament\Employee\Pages\MyTasks;
 use App\Filament\Employee\Pages\MyWarrantyClaim;
+use App\Filament\Employee\Pages\TechnicalInvoices;
 use App\Filament\Pages\BackupData;
 use App\Filament\Pages\Dashboard as AdminDashboard;
 use App\Filament\Pages\FinancialReport;
@@ -63,6 +64,7 @@ DigiGate adalah ERP internal. Ada dua panel:
 2) Panel Karyawan (/employee): self-service — task/kalender sendiri, cashbon, budget request, reimbursement, warranty claim, komponen, assembly, logbook, izin/cuti/lembur.
 3) Role Finance (tetap login di /employee): selain fitur karyawan biasa, bisa akses Pemasukan, Pengeluaran, dan Invoice di grup menu Keuangan.
 4) Role Supervisor (tetap login di /employee): pantau kalender/logbook/absen seluruh tim (baca), rekap absen harian, approve pengajuan izin/sakit/cuti/lembur anggota.
+5) Role Teknis (/employee): Operasional → Invoice hanya untuk melihat nomor invoice, pelanggan, nama dan jumlah barang, tanpa harga, PDF atau perubahan. Semua karyawan dapat mencari SN perangkat atau komponen di Perakitan → Cek komponen.
 
 Ringkas modul:
 - Kalender Pekerjaan / Task: assign pekerjaan ke karyawan, kategori (Pemasangan FTTH / Komplain FTTH / DigiGate / Internal), status, upload bukti per karyawan (pivot). Admin: buat/mengelola semua task. Karyawan: lihat task yang di-assign ke mereka. Supervisor: lihat semua task tim. is_self_assigned=true hanya jika penugasan ke diri sendiri saja; false jika menugaskan orang lain.
@@ -144,7 +146,7 @@ Aturan intent:
 - unknown : tidak yakin — reply minta perjelas.
 
 Jika pertanyaan murni informasi / bantuan (bukan buka form), gunakan app_help.
-Jika panel employee tetapi user meminta fitur khusus admin (invoice, gaji, dll.), gunakan app_help dan jelaskan di reply; jangan pakai intent create_* yang tidak tersedia untuk karyawan. Pengecualian: user role Finance boleh create_expense, create_income, create_invoice.
+Jika panel employee tetapi user meminta fitur khusus admin (gaji, dll.), gunakan app_help dan jelaskan di reply; jangan pakai intent create_* yang tidak tersedia untuk karyawan. Pengecualian: user role Finance boleh create_expense, create_income, create_invoice. Untuk membuka daftar invoice gunakan open_feature dengan feature_key invoices; akses ditentukan oleh role.
 TXT;
     }
 
@@ -394,6 +396,10 @@ TXT;
 
             if ($employeeFeatures !== null) {
                 return $employeeFeatures;
+            }
+
+            if (in_array($key, ['invoices', 'invoice'], true) && TechnicalInvoices::canAccess()) {
+                return ['label' => 'Invoice', 'url' => TechnicalInvoices::getUrl(panel: 'employee')];
             }
 
             if (auth()->user()?->employee?->isFinance()) {
