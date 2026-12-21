@@ -72,7 +72,7 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
                             ->label('Produk Yang Dirakit')
                             ->options(fn () => DeviceTypeCatalog::productTypeOptions())
                             ->live()
-                            ->afterStateUpdated(fn (Forms\Set $set) => $set('sn_details', []))
+                            ->afterStateUpdated(fn (Forms\Set $set) => $set('sn_details', DeviceTypeCatalog::emptyAssemblySnDetails()))
                             ->required()
                             ->helperText('Daftar dari tipe perangkat yang didefinisikan admin'),
                         

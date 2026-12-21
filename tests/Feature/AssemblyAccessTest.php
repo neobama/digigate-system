@@ -34,9 +34,9 @@ class AssemblyAccessTest extends TestCase
         (require database_path('migrations/2026_12_21_234100_add_assembly_completed_manually_to_invoices.php'))->up();
         (require database_path('migrations/2026_02_24_164404_create_activity_logs_table.php'))->up();
         DB::statement('CREATE TABLE assemblies (id TEXT PRIMARY KEY, invoice_id TEXT, serial_number TEXT, product_type TEXT,
-            sn_details TEXT, assembly_date TEXT)');
-        DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT)');
-        DB::statement('CREATE TABLE device_types (code TEXT, name TEXT, is_active INTEGER, sort_order INTEGER)');
+            sn_details TEXT, assembly_date TEXT, created_at TEXT, updated_at TEXT)');
+        DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT, updated_at TEXT)');
+        DB::statement('CREATE TABLE device_types (id TEXT PRIMARY KEY, code TEXT, name TEXT, is_active INTEGER, sort_order INTEGER)');
         (require database_path('migrations/2025_12_25_000003_create_documents_table.php'))->up();
         DB::table('users')->insert(['id' => 'u', 'name' => 'Dani', 'email' => 'dani@example.test']);
         $this->actingAs(User::firstOrFail());
@@ -70,6 +70,48 @@ class AssemblyAccessTest extends TestCase
         }
 
         return Invoice::findOrFail($id);
+    }
+
+    public function test_employee_serial_dropdown_bindings_survive_product_changes_and_save_the_selected_parts(): void
+    {
+        $this->asEmployee(EmployeeRole::Employee);
+        $invoice = $this->invoice('INV-SELECT');
+        DB::statement('CREATE TABLE device_type_components (id TEXT PRIMARY KEY, device_type_id TEXT, slot_key TEXT,
+            component_name TEXT, is_required INTEGER, sort_order INTEGER)');
+        foreach (['Macan', 'Maleo'] as $code) {
+            DB::table('device_types')->insert(['id' => $code, 'code' => $code, 'name' => $code, 'is_active' => 1]);
+            foreach (['chassis', 'processor', 'ram_1', 'ram_2', 'ssd'] as $slot) {
+                DB::table('device_type_components')->insert([
+                    'id' => "$code-$slot", 'device_type_id' => $code, 'slot_key' => $slot,
+                    'component_name' => "$code $slot", 'is_required' => $slot !== 'ram_2',
+                ]);
+                DB::table('components')->insert([
+                    'id' => "$code-$slot", 'name' => "$code $slot", 'sn' => "$code-$slot", 'status' => 'available',
+                ]);
+            }
+        }
+
+        $path = 'mountedTableActionsData.0';
+        $page = Livewire::test(MyAssembly::class)->mountTableAction('create')
+            ->set("$path.invoice_id", $invoice->id)->set("$path.product_type", 'Macan');
+        // Livewire's JS binding requires the key to exist before the first selection.
+        $this->assertArrayHasKey('ssd', $page->get("$path.sn_details"));
+        $page->set("$path.sn_details.ssd", 'Macan-ssd')->set("$path.product_type", 'Maleo');
+        $this->assertSame(['chassis' => null, 'processor' => null, 'ram_1' => null, 'ram_2' => null, 'ssd' => null],
+            $page->get("$path.sn_details"));
+        $page->call('callMountedTableAction')->assertHasTableActionErrors(['sn_details.ssd' => 'required']);
+
+        $selected = [];
+        foreach (['chassis', 'processor', 'ram_1', 'ssd'] as $slot) {
+            $key = "$path.sn_details.$slot";
+            $selected[$slot] = $page->instance()->getFormSelectOptions($key)[0]['value'];
+            $this->assertSame("Maleo-$slot", $selected[$slot]);
+            $page->set($key, $selected[$slot]);
+        }
+        $page->call('callMountedTableAction')->assertHasNoTableActionErrors();
+        $this->assertSame($selected, $invoice->assemblies()->sole()->sn_details);
+        $this->assertSame(4, DB::table('components')->whereIn('sn', $selected)->where('status', 'used')->count());
+        $this->assertDatabaseHas('components', ['sn' => 'Macan-ssd', 'status' => 'available']);
     }
 
     public function test_employee_can_find_component_serials_and_compare_stock_without_financial_data(): void

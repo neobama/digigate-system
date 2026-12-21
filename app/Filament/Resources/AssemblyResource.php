@@ -52,7 +52,7 @@ class AssemblyResource extends Resource
                     ->label('Produk Yang Dirakit')
                     ->options(fn () => \App\Services\DeviceTypeCatalog::productTypeOptions())
                     ->live()
-                    ->afterStateUpdated(fn (Forms\Set $set) => $set('sn_details', []))
+                    ->afterStateUpdated(fn (Forms\Set $set) => $set('sn_details', \App\Services\DeviceTypeCatalog::emptyAssemblySnDetails()))
                     ->required()
                     ->helperText('Daftar dari menu Tipe Perangkat'),
                 

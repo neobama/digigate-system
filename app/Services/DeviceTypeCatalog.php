@@ -142,6 +142,12 @@ class DeviceTypeCatalog
         return self::SLOT_OPTIONS[$slotKey] ?? strtoupper(str_replace('_', ' ', $slotKey));
     }
 
+    /** Keep every Livewire binding present when the searchable selects mount. */
+    public static function emptyAssemblySnDetails(): array
+    {
+        return array_fill_keys(array_keys(self::SLOT_OPTIONS), null);
+    }
+
     /**
      * Stable Filament selects for assembly sn_details.
      *

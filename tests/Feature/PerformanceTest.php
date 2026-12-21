@@ -239,6 +239,7 @@ class PerformanceTest extends TestCase
         $page = Livewire::test(CreateAssembly::class);
         DB::enableQueryLog();
         $page->set('data.product_type', 'PC')->assertSee('SN SSD');
+        $this->assertArrayHasKey('ssd', $page->get('data.sn_details'));
         $this->assertSame(1, $this->queryCount('device_type_components'));
         $form = $page->instance();
         $this->assertCount(25, $form->getFormSelectOptions('data.invoice_id'));
