@@ -16,9 +16,11 @@ class MyCashbon extends Page implements Tables\Contracts\HasTable
 
     protected static string $view = 'filament.employee.pages.my-cashbon';
 
-    protected static ?string $navigationLabel = 'Cashbon';
+    protected static ?string $navigationLabel = 'Kasbon';
 
-    protected static ?string $title = 'Request Cashbon';
+    protected static ?string $navigationGroup = 'Pengajuan';
+
+    protected static ?string $title = 'Pengajuan Kasbon';
 
     public function table(Table $table): Table
     {

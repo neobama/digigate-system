@@ -20,9 +20,11 @@ class MyBudgetRequest extends Page implements Tables\Contracts\HasTable
 
     protected static string $view = 'filament.employee.pages.my-budget-request';
 
-    protected static ?string $navigationLabel = 'Request Anggaran';
+    protected static ?string $navigationLabel = 'Anggaran';
 
-    protected static ?string $title = 'Request Anggaran';
+    protected static ?string $navigationGroup = 'Pengajuan';
+
+    protected static ?string $title = 'Pengajuan Anggaran';
 
     public function table(Table $table): Table
     {

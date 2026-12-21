@@ -20,8 +20,9 @@ class MyComponent extends Page implements Tables\Contracts\HasTable
 
     protected static ?string $navigationIcon = 'heroicon-o-cube';
     protected static string $view = 'filament.employee.pages.my-component';
-    protected static ?string $navigationLabel = 'Component';
-    protected static ?string $title = 'Component List';
+    protected static ?string $navigationGroup = 'Operasional';
+    protected static ?string $navigationLabel = 'Komponen';
+    protected static ?string $title = 'Daftar Komponen';
 
     public function table(Table $table): Table
     {

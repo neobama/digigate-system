@@ -18,8 +18,9 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
 
     protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
     protected static string $view = 'filament.employee.pages.my-assembly';
-    protected static ?string $navigationLabel = 'Assembly';
-    protected static ?string $title = 'Daftar Assembly';
+    protected static ?string $navigationGroup = 'Operasional';
+    protected static ?string $navigationLabel = 'Perakitan';
+    protected static ?string $title = 'Daftar Perakitan';
 
     public function table(Table $table): Table
     {

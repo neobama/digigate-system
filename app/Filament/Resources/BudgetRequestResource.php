@@ -21,7 +21,7 @@ class BudgetRequestResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-banknotes';
 
-    protected static ?string $navigationLabel = 'Request Anggaran';
+    protected static ?string $navigationLabel = 'Pengajuan Anggaran';
 
     protected static ?string $navigationGroup = 'HR';
 
@@ -180,6 +180,9 @@ class BudgetRequestResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\Filter::make('unreported')
+                    ->label('Belum direalisasikan')
+                    ->query(fn (Builder $query) => $query->where('status', 'paid')->whereNull('realization_submitted_at')),
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending',

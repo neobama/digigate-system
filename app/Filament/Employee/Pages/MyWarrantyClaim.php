@@ -25,9 +25,10 @@ class MyWarrantyClaim extends Page implements HasTable
 
     protected static string $view = 'filament.employee.pages.my-warranty-claim';
 
-    protected static ?string $navigationLabel = 'Garansi / Service';
+    protected static ?string $navigationGroup = 'Operasional';
+    protected static ?string $navigationLabel = 'Garansi & Servis';
 
-    protected static ?string $title = 'Garansi / Service';
+    protected static ?string $title = 'Garansi & Servis';
 
     public function table(Table $table): Table
     {

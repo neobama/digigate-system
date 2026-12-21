@@ -94,8 +94,9 @@
             </div>
             <div id="location-outside-warning" class="mt-3 hidden">
                 <x-filament::badge color="warning" icon="heroicon-o-exclamation-triangle">
-                    Di luar wilayah absen — perlu verifikasi admin
+                    Di luar radius kantor
                 </x-filament::badge>
+                <p class="mt-2 text-sm text-gray-600 dark:text-gray-300">Absensi tetap sah. Jika lokasi tidak sesuai, ajukan koreksi setelah absen.</p>
             </div>
         </div>
 

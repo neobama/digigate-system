@@ -21,9 +21,9 @@ class WarrantyClaimResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-shield-check';
 
-    protected static ?string $navigationLabel = 'Garansi / Service';
+    protected static ?string $pluralModelLabel = 'Garansi & Servis';
 
-    protected static ?string $modelLabel = 'Garansi / Service';
+    protected static ?string $modelLabel = 'Garansi & Servis';
 
     protected static ?string $navigationGroup = 'Operational';
 

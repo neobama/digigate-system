@@ -23,7 +23,11 @@ class MyAttendance extends Page implements HasTable
 
     protected static string $view = 'filament.employee.pages.my-attendance';
 
-    protected static ?string $navigationLabel = 'Absen';
+    protected static ?string $navigationLabel = 'Absensi';
+
+    protected static ?string $navigationGroup = 'Pekerjaan';
+
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $title = 'Absensi';
 

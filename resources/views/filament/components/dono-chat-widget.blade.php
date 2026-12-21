@@ -79,8 +79,8 @@
         55% { transform: scaleY(0.12); }
     }
 </style>
-<div id="dono-widget" style="position:fixed;right:16px;bottom:16px;z-index:2147483000;font-family:Inter,Arial,sans-serif;color-scheme:light;color:#111827;">
-    <button id="dono-toggle" class="dono-fab" type="button" title="Dono Assistant" aria-label="Buka asisten Dono">
+<div id="dono-widget">
+    <button id="dono-toggle" class="dono-fab" type="button" title="Dono Assistant" aria-label="Asisten Dono" aria-controls="dono-panel" aria-expanded="false">
         <svg class="dono-robot-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <g class="dono-antenna">
                 <path d="M16 3.5c0-1.1.9-2 2-2s2 .9 2 2v2.2a3.2 3.2 0 01-4 0V3.5z" fill="currentColor" opacity=".95"/>
@@ -94,16 +94,16 @@
             <rect x="24" y="17" width="3" height="5" rx="1.5" fill="currentColor" opacity=".85"/>
         </svg>
     </button>
-    <div id="dono-panel" style="display:none;width:360px;max-width:calc(100vw - 24px);margin-top:10px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 20px 40px rgba(0,0,0,.25);overflow:hidden;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #e5e7eb;">
-            <strong style="font-size:14px;color:#111827;">Dono Assistant</strong>
-            <button id="dono-close" type="button" style="border:none;background:transparent;color:#6b7280;font-size:16px;cursor:pointer;">x</button>
+    <div id="dono-panel" role="region" aria-label="Percakapan dengan Dono" hidden>
+        <div>
+            <strong>Asisten Dono</strong>
+            <button id="dono-close" type="button" aria-label="Tutup percakapan">×</button>
         </div>
-        <div id="dono-messages" style="height:280px;overflow-y:auto;padding:10px;background:#fff;"></div>
-        <div id="dono-action" style="padding:0 10px 10px 10px;"></div>
-        <div style="display:flex;gap:8px;padding:10px;border-top:1px solid #e5e7eb;">
-            <input id="dono-input" type="text" placeholder="Ketik perintah..." style="flex:1;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;font-size:13px;background:#fff;color:#111827;caret-color:#111827;" />
-            <button id="dono-send" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;">Kirim</button>
+        <div id="dono-messages" role="log" aria-live="polite"></div>
+        <div id="dono-action"></div>
+        <div>
+            <input id="dono-input" type="text" aria-label="Pesan untuk Dono" placeholder="Tulis pesan..." />
+            <button id="dono-send" type="button">Kirim</button>
         </div>
     </div>
 </div>
@@ -134,8 +134,8 @@
         bubble.style.lineHeight = '1.35';
         bubble.style.whiteSpace = 'pre-wrap';
         bubble.style.maxWidth = '90%';
-        bubble.style.background = role === 'user' ? '#2563eb' : '#f3f4f6';
-        bubble.style.color = role === 'user' ? '#fff' : '#111827';
+        bubble.style.background = role === 'user' ? '#2456d7' : 'var(--dg-bg)';
+        bubble.style.color = role === 'user' ? '#fff' : 'var(--dg-ink)';
         wrap.appendChild(bubble);
         messages.appendChild(wrap);
         messages.scrollTop = messages.scrollHeight;
@@ -229,7 +229,7 @@
             const retry = document.createElement('button');
             retry.type = 'button';
             retry.textContent = 'Cek lagi';
-            retry.style.color = '#2563eb';
+            retry.style.color = 'var(--dg-link)';
             retry.addEventListener('click', () => send(jobId));
             actionEl.appendChild(retry);
         } else {
@@ -237,10 +237,16 @@
         }
     };
 
-    toggle.addEventListener('click', () => {
-        panelEl.style.display = panelEl.style.display === 'none' ? 'block' : 'none';
+    const showChat = (open) => {
+        panelEl.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+        (open ? input : toggle).focus({ preventScroll: true });
+    };
+    toggle.addEventListener('click', () => showChat(panelEl.hidden));
+    closeBtn.addEventListener('click', () => showChat(false));
+    panelEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') showChat(false);
     });
-    closeBtn.addEventListener('click', () => { panelEl.style.display = 'none'; });
     sendBtn.addEventListener('click', () => send());
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {

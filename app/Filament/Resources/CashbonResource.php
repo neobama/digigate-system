@@ -18,7 +18,9 @@ class CashbonResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-banknotes';
 
-    protected static ?string $navigationLabel = 'Cashbon';
+    protected static ?string $modelLabel = 'Kasbon';
+
+    protected static ?string $pluralModelLabel = 'Kasbon';
 
     protected static ?string $navigationGroup = 'HR';
 

@@ -120,6 +120,9 @@ class TaskResource extends Resource
                     ->color(fn ($state) => $state !== '-' ? 'success' : 'gray'),
             ])
             ->filters([
+                Tables\Filters\Filter::make('overdue')
+                    ->label('Lewat tenggat')
+                    ->query(fn (Builder $query) => $query->overdue()),
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'pending' => 'Pending',

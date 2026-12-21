@@ -90,10 +90,10 @@
             </div>
         </x-filament::section>
 
-        <x-filament::section>
+        <x-filament::section id="absen" class="dg-anchor">
             <x-slot name="heading">
                 @if ($nextType)
-                    {{ $nextType->label() }} Hari Ini
+                    {{ $nextType === \App\Enums\AttendanceType::TapIn ? 'Absen masuk' : 'Absen pulang' }}
                 @else
                     Absensi Hari Ini Selesai
                 @endif
@@ -141,12 +141,15 @@
                 </div>
             @else
                 <div class="rounded-xl bg-success-50 p-4 text-sm text-success-700 ring-1 ring-success-600/20 dark:bg-success-500/10 dark:text-success-300 dark:ring-success-500/30">
-                    Tap in dan tap out hari ini sudah tercatat. Jam kerja di atas dihitung setelah admin menyetujui kedua absensi.
+                    Absensi masuk dan pulang hari ini sudah tercatat.
+                    @if (! $summary['is_verified'])
+                        Jam kerja akan tampil setelah kedua catatan absensi valid.
+                    @endif
                 </div>
             @endif
         </x-filament::section>
 
-        <x-filament::section>
+        <x-filament::section id="riwayat" class="dg-anchor">
             <x-slot name="heading">
                 Riwayat Absensi
             </x-slot>

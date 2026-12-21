@@ -24,6 +24,10 @@ class MyTasks extends Page implements HasForms
 
     protected static ?string $navigationLabel = 'Kalender Pekerjaan';
 
+    protected static ?string $navigationGroup = 'Pekerjaan';
+
+    protected static ?int $navigationSort = 2;
+
     protected static ?string $title = 'Kalender Pekerjaan';
 
     public $currentMonth;
@@ -76,6 +80,12 @@ class MyTasks extends Page implements HasForms
         $this->currentYear = now()->year;
         $this->applyDonoPrefillFromQuery();
         $this->loadTasks();
+
+        // Only open deep links already included in this employee's calendar.
+        $task = request()->query('task');
+        if (is_string($task) && in_array($task, array_column($this->tasks, 'id'), true)) {
+            $this->openTask($task);
+        }
     }
 
     protected function applyDonoPrefillFromQuery(): void

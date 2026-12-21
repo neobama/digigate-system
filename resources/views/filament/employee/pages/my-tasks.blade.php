@@ -1,11 +1,18 @@
 <x-filament-panels::page>
+    @php
+        $statusLabels = [
+            'pending' => 'Menunggu', 'in_progress' => 'Berjalan', 'completed' => 'Selesai',
+            'late' => 'Terlambat', 'failed' => 'Gagal', 'cancelled' => 'Dibatalkan',
+        ];
+    @endphp
     <div class="space-y-4">
         <!-- Calendar Header -->
-        <div class="flex items-center justify-between">
+        <div class="dg-calendar-tools flex items-center justify-between">
             <div class="flex items-center gap-2">
                 <button 
                     type="button"
                     wire:click="previousMonth"
+                    aria-label="Bulan sebelumnya"
                     class="px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors shadow-sm"
                 >
                     ←
@@ -16,6 +23,7 @@
                 <button 
                     type="button"
                     wire:click="nextMonth"
+                    aria-label="Bulan berikutnya"
                     class="px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors shadow-sm"
                 >
                     →
@@ -37,8 +45,27 @@
             </button>
         </div>
 
+        <section class="dg-agenda dg-card" aria-label="Agenda bulan ini">
+            @forelse (collect($tasks)->sortBy('start') as $item)
+                <button type="button" wire:click="openTask('{{ $item['id'] }}')">
+                    <span>
+                        <small>
+                            {{ \Illuminate\Support\Carbon::parse($item['start'])->locale('id')->translatedFormat('j M') }}
+                            @if ($item['end'] !== $item['start'])
+                                – {{ \Illuminate\Support\Carbon::parse($item['end'])->locale('id')->translatedFormat('j M') }}
+                            @endif
+                        </small>
+                        <strong>{{ $item['title'] }}</strong>
+                    </span>
+                    <span>{{ $statusLabels[$item['status']] ?? $item['status'] }}</span>
+                </button>
+            @empty
+                <p>Belum ada pekerjaan pada bulan ini.</p>
+            @endforelse
+        </section>
+
         <!-- Calendar Grid -->
-        <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden shadow-lg relative">
+        <div class="dg-month-grid bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden shadow-lg relative">
             <div class="grid grid-cols-7" style="grid-template-columns: repeat(7, minmax(0, 1fr));">
                 <!-- Day Headers -->
                 @foreach(['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $day)
@@ -180,30 +207,30 @@
         </div>
 
         <!-- Legend -->
-        <div class="flex items-center gap-6 text-sm pt-4 border-t-2 border-gray-200 dark:border-gray-700">
+        <div class="dg-month-legend flex items-center gap-6 text-sm pt-4 border-t-2 border-gray-200 dark:border-gray-700">
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #fde68a; border-color: #fbbf24;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">Pending</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['pending'] }}</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #93c5fd; border-color: #3b82f6;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">In Progress</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['in_progress'] }}</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #86efac; border-color: #4ade80;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">Completed</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['completed'] }}</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #f97316; border-color: #ea580c;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">Late</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['late'] }}</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #6b7280; border-color: #4b5563;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">Failed</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['failed'] }}</span>
             </div>
             <div class="flex items-center gap-2.5">
                 <div class="w-5 h-5 rounded border-2" style="background-color: #fca5a5; border-color: #f87171;"></div>
-                <span class="text-gray-700 dark:text-gray-300 font-medium">Cancelled</span>
+                <span class="text-gray-700 dark:text-gray-300 font-medium">{{ $statusLabels['cancelled'] }}</span>
             </div>
         </div>
     </div>
@@ -215,7 +242,7 @@
                 <div class="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity" wire:click="closeModal"></div>
                 <div class="inline-block align-bottom bg-white dark:bg-gray-800 rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
                     <div class="bg-white dark:bg-gray-800 px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-                        <h3 class="text-lg leading-6 font-medium text-gray-900 dark:text-gray-100 mb-4">{{ $selectedTask->title }}</h3>
+                        <h3 id="modal-title" class="text-lg leading-6 font-medium text-gray-900 dark:text-gray-100 mb-4">{{ $selectedTask->title }}</h3>
                         <div class="space-y-2 mb-4">
                             <div>
                                 <strong>Tanggal:</strong> {{ $selectedTask->start_date->format('d/m/Y') }} - {{ $selectedTask->end_date->format('d/m/Y') }}
@@ -232,7 +259,7 @@
                                     ($selectedTask->status == 'in_progress' ? 'bg-blue-100 text-blue-800 dark:bg-blue-800 dark:text-blue-100' : 
                                     ($selectedTask->status == 'cancelled' ? 'bg-red-100 text-red-800 dark:bg-red-800 dark:text-red-100' : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-800 dark:text-yellow-100'))
                                 }}">
-                                    {{ ucfirst(str_replace('_', ' ', $selectedTask->status)) }}
+                                    {{ $statusLabels[$selectedTask->status] ?? $selectedTask->status }}
                                 </span>
                             </div>
                             <div>

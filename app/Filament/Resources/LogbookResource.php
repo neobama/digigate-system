@@ -25,6 +25,7 @@ class LogbookResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-book-open';
     protected static ?string $navigationGroup = 'HR';
+    protected static ?string $pluralModelLabel = 'Logbook';
 
 public static function form(Form $form): Form
 {

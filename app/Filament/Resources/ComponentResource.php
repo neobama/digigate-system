@@ -19,6 +19,9 @@ class ComponentResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-cube';
     protected static ?string $navigationGroup = 'Operational';
+    protected static ?string $modelLabel = 'Komponen';
+    protected static ?string $pluralModelLabel = 'Komponen';
+    protected static ?int $navigationSort = 3;
 
     public static function form(Form $form): Form
     {

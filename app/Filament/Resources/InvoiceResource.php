@@ -19,10 +19,21 @@ use Illuminate\Validation\ValidationException;
 
 class InvoiceResource extends Resource
 {
+    private const STATUS_LABELS = [
+        'proforma' => 'Proforma',
+        'partially_paid' => 'Dibayar sebagian',
+        'paid' => 'Lunas',
+        'delivered' => 'Terkirim',
+        'cancelled' => 'Dibatalkan',
+    ];
+
     protected static ?string $model = Invoice::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-document-text';
     protected static ?string $navigationGroup = 'Operational';
+    protected static ?string $modelLabel = 'Invoice';
+    protected static ?string $pluralModelLabel = 'Invoice';
+    protected static ?int $navigationSort = 1;
 
     public static function form(Form $form): Form
     {
@@ -35,10 +46,10 @@ class InvoiceResource extends Resource
                         ->required()
                         ->readonly(),
                     Forms\Components\TextInput::make('client_name')
-                        ->label('Nama Client')
+                        ->label('Nama klien')
                         ->required(),
                     Forms\Components\TextInput::make('po_number')
-                        ->label('Nomor PO (Optional)'),
+                        ->label('Nomor PO (opsional)'),
                     Forms\Components\DatePicker::make('invoice_date')
                         ->label('Tanggal Invoice')
                         ->default(now())
@@ -50,7 +61,7 @@ class InvoiceResource extends Resource
                                 ->label('Nama Perangkat')
                                 ->required(),
                             Forms\Components\TextInput::make('quantity')
-                                ->label('Qty')
+                                ->label('Jumlah')
                                 ->numeric()
                                 ->default(1)
                                 ->minValue(1)
@@ -64,29 +75,23 @@ class InvoiceResource extends Resource
                         ->collapsible()
                         ->grid(2),
                     Forms\Components\TextInput::make('discount')
-                        ->label('Diskon (Optional)')
+                        ->label('Diskon (opsional)')
                         ->numeric()
                         ->prefix('Rp')
                         ->default(0)
                         ->nullable(),
                     Forms\Components\TextInput::make('shipping_cost')
-                        ->label('Ongkir (Optional)')
+                        ->label('Ongkir (opsional)')
                         ->numeric()
                         ->prefix('Rp')
                         ->nullable(),
                     Forms\Components\Select::make('status')
-                        ->options([
-                            'proforma' => 'Proforma (Belum Bayar)',
-                            'partially_paid' => 'Partially Paid (DP/Cicilan)',
-                            'paid' => 'Paid (Lunas)',
-                            'delivered' => 'Delivered (Sudah Dikirim)',
-                            'cancelled' => 'Dibatalkan',
-                        ])
+                        ->options(self::STATUS_LABELS)
                         ->default('proforma')
                         ->required()
                         ->disabled()
                         ->dehydrated(false)
-                        ->helperText('Status pembayaran diubah lewat aksi Catat Pembayaran / Set Lunas. Alur: Proforma → Partially Paid → Paid → Surat Jalan → Delivered.'),
+                        ->helperText('Gunakan Catat pembayaran atau Tandai lunas. Setelah lunas, buat surat jalan sebelum menandai invoice terkirim.'),
                     Forms\Components\Placeholder::make('payment_summary')
                         ->label('Ringkasan Pembayaran')
                         ->content(function (?Invoice $record) {
@@ -110,8 +115,8 @@ class InvoiceResource extends Resource
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query->with('billingDocuments:id,related_invoice_id,name,file_name,category'))
             ->columns([
-                Tables\Columns\TextColumn::make('invoice_number')->searchable(),
-                Tables\Columns\TextColumn::make('client_name')->searchable(),
+                Tables\Columns\TextColumn::make('invoice_number')->label('Nomor invoice')->searchable(),
+                Tables\Columns\TextColumn::make('client_name')->label('Klien')->searchable(),
                 Tables\Columns\TextColumn::make('total_amount')->label('Total')->money('IDR'),
                 Tables\Columns\TextColumn::make('amount_paid')->label('Dibayar')->money('IDR'),
                 Tables\Columns\TextColumn::make('remaining')
@@ -119,14 +124,7 @@ class InvoiceResource extends Resource
                     ->state(fn (Invoice $record) => $record->remainingAmount())
                     ->money('IDR'),
                 Tables\Columns\BadgeColumn::make('status')
-                    ->formatStateUsing(fn (?string $state) => match ($state) {
-                        'proforma' => 'Proforma',
-                        'partially_paid' => 'Partial',
-                        'paid' => 'Paid',
-                        'delivered' => 'Delivered',
-                        'cancelled' => 'Cancelled',
-                        default => $state,
-                    })
+                    ->formatStateUsing(fn (?string $state) => self::STATUS_LABELS[$state] ?? $state)
                     ->colors([
                         'warning' => 'proforma',
                         'primary' => 'partially_paid',
@@ -134,17 +132,17 @@ class InvoiceResource extends Resource
                         'info' => 'delivered',
                         'danger' => 'cancelled',
                     ]),
-                Tables\Columns\TextColumn::make('invoice_date')->date(),
+                Tables\Columns\TextColumn::make('invoice_date')->label('Tanggal')->date('d M Y'),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
-                    ->options([
-                        'proforma' => 'Proforma',
-                        'partially_paid' => 'Partially Paid',
-                        'paid' => 'Paid',
-                        'delivered' => 'Delivered',
-                        'cancelled' => 'Cancelled',
-                    ]),
+                    ->options(self::STATUS_LABELS),
+                Tables\Filters\Filter::make('unpaid')
+                    ->label('Belum lunas')
+                    ->query(fn (Builder $query) => $query->awaitingPayment()),
+                Tables\Filters\Filter::make('ready_for_assembly')
+                    ->label('Siap dirakit')
+                    ->query(fn (Builder $query) => $query->withAssemblySlots()),
                 Tables\Filters\Filter::make('invoice_date')
                     ->form([
                         Forms\Components\Select::make('month')
@@ -153,7 +151,7 @@ class InvoiceResource extends Resource
                             ->options(function () {
                                 $months = [];
                                 for ($i = 1; $i <= 12; $i++) {
-                                    $months[$i] = date('F', mktime(0, 0, 0, $i, 1));
+                                    $months[$i] = now()->startOfYear()->month($i)->locale('id')->translatedFormat('F');
                                 }
                                 return $months;
                             }),
@@ -179,10 +177,10 @@ class InvoiceResource extends Resource
                     }),
             ])
             ->defaultSort('invoice_date', 'desc')
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\Action::make('recordPayment')
-                    ->label('Catat Bayar')
+                    ->label('Catat pembayaran')
                     ->icon('heroicon-o-banknotes')
                     ->color('primary')
                     ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid', 'paid'], true)
@@ -228,13 +226,13 @@ class InvoiceResource extends Resource
                     })
                     ->refreshAfter(),
                 Tables\Actions\Action::make('markAsPaid')
-                    ->label('Set Lunas')
+                    ->label('Tandai lunas')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid'], true)
                         && $record->remainingAmount() > 0.009)
                     ->requiresConfirmation()
-                    ->modalHeading('Set Lunas')
+                    ->modalHeading('Tandai lunas')
                     ->modalDescription(fn (Invoice $record) => 'Catat pelunasan sisa Rp '.number_format($record->remainingAmount(), 0, ',', '.').'?')
                     ->action(function (Invoice $record) {
                         try {
@@ -248,13 +246,13 @@ class InvoiceResource extends Resource
                     })
                     ->refreshAfter(),
                 Tables\Actions\Action::make('markAsDelivered')
-                    ->label('Set Delivered')
+                    ->label('Tandai terkirim')
                     ->icon('heroicon-o-truck')
                     ->color('info')
                     ->visible(fn (Invoice $record) => $record->status === 'paid' && $record->billingDocument('surat_jalan') !== null)
                     ->requiresConfirmation()
-                    ->modalHeading('Set Delivered')
-                    ->modalDescription('Pastikan barang sudah dikirim. Status akan diubah ke Delivered (surat jalan sudah digenerate).')
+                    ->modalHeading('Tandai terkirim')
+                    ->modalDescription('Surat jalan sudah tersedia. Pastikan barang sudah dikirim sebelum mengubah status invoice.')
                     ->action(function (Invoice $record) {
                         DB::transaction(function () use ($record) {
                             $invoice = Invoice::lockForUpdate()->findOrFail($record->id);
@@ -268,7 +266,7 @@ class InvoiceResource extends Resource
                     })
                     ->refreshAfter(),
                 Tables\Actions\Action::make('generateProformaPdf')
-                    ->label('Generate Proforma Invoice')
+                    ->label('Buat proforma')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('warning')
                     ->url(fn (Invoice $record) => route('invoices.proforma.pdf', $record))
@@ -276,7 +274,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid'], true)
                         && ! $record->billingDocument('proforma')),
                 Tables\Actions\Action::make('viewProformaDocument')
-                    ->label('View Proforma Invoice')
+                    ->label('Lihat proforma')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Proforma Invoice #' . $record->invoice_number)
@@ -287,7 +285,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid'], true)
                         && $record->billingDocument('proforma') !== null),
                 Tables\Actions\Action::make('generateInvoicePdf')
-                    ->label('Generate Invoice')
+                    ->label('Buat PDF invoice')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('success')
                     ->url(fn (Invoice $record) => route('invoices.paid.pdf', $record))
@@ -295,7 +293,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
                         && ! $record->billingDocument('invoice')),
                 Tables\Actions\Action::make('viewInvoiceDocument')
-                    ->label('View Invoice')
+                    ->label('Lihat invoice')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Invoice #' . $record->invoice_number)
@@ -306,7 +304,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
                         && $record->billingDocument('invoice') !== null),
                 Tables\Actions\Action::make('generateSuratJalan')
-                    ->label('Generate Surat Jalan')
+                    ->label('Buat surat jalan')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('warning')
                     ->url(fn (Invoice $record) => route('invoices.surat-jalan.pdf', $record))
@@ -314,7 +312,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
                         && ! $record->billingDocument('surat_jalan')),
                 Tables\Actions\Action::make('viewSuratJalan')
-                    ->label('View Surat Jalan')
+                    ->label('Lihat surat jalan')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Surat Jalan - Invoice #' . $record->invoice_number)
@@ -325,7 +323,7 @@ class InvoiceResource extends Resource
                     ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
                         && $record->billingDocument('surat_jalan') !== null),
                 Tables\Actions\Action::make('uploadDocument')
-                    ->label('Upload Dokumen')
+                    ->label('Unggah dokumen')
                     ->icon('heroicon-o-paper-clip')
                     ->color('info')
                     ->form([
@@ -411,21 +409,24 @@ class InvoiceResource extends Resource
                         
                         \Filament\Notifications\Notification::make()
                             ->success()
-                            ->title('Dokumen berhasil diupload')
+                            ->title('Dokumen berhasil diunggah')
                             ->body('Dokumen telah ditambahkan dan terhubung dengan invoice ini.')
                             ->send();
                     }),
-            ])
+            ])->label('Tindakan')->button()->color('gray')
+                ->icon('heroicon-m-chevron-down')->dropdownPlacement('bottom-start'),
+                position: Tables\Enums\ActionsPosition::BeforeColumns,
+            )
             ->headerActions([
                 \pxlrbt\FilamentExcel\Actions\Tables\ExportAction::make()
-                    ->label('Export Semua')
+                    ->label('Ekspor semua')
                     ->exports([
                         \pxlrbt\FilamentExcel\Exports\ExcelExport::make()
                             ->fromTable()
                             ->withFilename(fn () => 'invoices-' . date('Y-m-d-His')),
                     ]),
                 \pxlrbt\FilamentExcel\Actions\Tables\ExportAction::make()
-                    ->label('Export Bulan Ini')
+                    ->label('Ekspor bulan ini')
                     ->exports([
                         \pxlrbt\FilamentExcel\Exports\ExcelExport::make()
                             ->fromTable()

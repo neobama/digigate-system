@@ -19,6 +19,9 @@ class EmployeeResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-users';
     protected static ?string $navigationGroup = 'HR';
+    protected static ?string $modelLabel = 'Karyawan';
+    protected static ?string $pluralModelLabel = 'Karyawan';
+    protected static ?int $navigationSort = 1;
 
     public static function form(Form $form): Form
     {

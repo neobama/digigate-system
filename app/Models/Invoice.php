@@ -107,6 +107,12 @@ class Invoice extends Model
         });
     }
 
+    public function scopeAwaitingPayment(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['proforma', 'partially_paid'])
+            ->whereRaw('total_amount > COALESCE(amount_paid, 0)');
+    }
+
     public function remainingAmount(): float
     {
         return max(0, round((float) $this->total_amount - (float) $this->amount_paid, 2));

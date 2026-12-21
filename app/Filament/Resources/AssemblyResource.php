@@ -24,6 +24,9 @@ class AssemblyResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-cog-6-tooth';
     protected static ?string $navigationGroup = 'Operational';
+    protected static ?string $modelLabel = 'Perakitan';
+    protected static ?string $pluralModelLabel = 'Perakitan';
+    protected static ?int $navigationSort = 2;
 
     public static function form(Form $form): Form
     {

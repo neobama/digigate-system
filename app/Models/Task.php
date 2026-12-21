@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TaskCategory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +36,12 @@ class Task extends Model
         'proof_images' => 'array',
         'category' => TaskCategory::class,
     ];
+
+    public function scopeOverdue(Builder $query): Builder
+    {
+        return $query->where('end_date', '<', today()->toDateString())
+            ->whereIn('status', ['pending', 'in_progress', 'late', 'failed']);
+    }
 
     public function employees(): BelongsToMany
     {

@@ -20,7 +20,11 @@ class MyLogbook extends Page implements Tables\Contracts\HasTable
 
     protected static ?string $navigationLabel = 'Logbook';
 
-    protected static ?string $title = 'Daily Logbook';
+    protected static ?string $navigationGroup = 'Pekerjaan';
+
+    protected static ?int $navigationSort = 3;
+
+    protected static ?string $title = 'Logbook Harian';
 
     public function getTitle(): string|\Illuminate\Contracts\Support\Htmlable
     {

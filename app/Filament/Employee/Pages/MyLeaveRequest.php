@@ -23,9 +23,11 @@ class MyLeaveRequest extends Page implements Tables\Contracts\HasTable
 
     protected static ?string $navigationLabel = 'Izin / Cuti / Lembur';
 
+    protected static ?string $navigationGroup = 'Pengajuan';
+
     protected static ?string $title = 'Pengajuan Izin / Cuti / Lembur';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     public function table(Table $table): Table
     {
