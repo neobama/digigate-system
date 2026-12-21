@@ -139,12 +139,12 @@
                 @php
                     $rowNumber = 1;
                 @endphp
-                @foreach($assemblies as $assembly)
+                @foreach($rows as $row)
                     <tr>
                         <td>{{ $rowNumber++ }}</td>
-                        <td class="text-left">DigiGate {{ $assembly->product_type }} - License</td>
-                        <td>1</td>
-                        <td>{{ $assembly->serial_number ?? '-' }}</td>
+                        <td class="text-left">{{ $row['name'] }}</td>
+                        <td>{{ $row['quantity'] }}</td>
+                        <td>{{ $row['serial_number'] }}</td>
                     </tr>
                 @endforeach
             </tbody>

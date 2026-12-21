@@ -72,7 +72,9 @@ class Dashboard extends BaseDashboard
                 ['Izin, cuti & lembur', $counts->leave, LeaveRequestResource::getUrl(parameters: $pending)],
             ],
             'actions' => [
-                ['Invoice siap dirakit', $counts->assembly, InvoiceResource::getUrl(parameters: $filter('ready_for_assembly')), 'cpu-chip', 'blue'],
+                ['Pesanan belum terkirim', $counts->awaiting_dispatch, InvoiceResource::getUrl(parameters: $filter('awaiting_dispatch')), 'truck', 'blue'],
+                ['Perlu konfirmasi penerimaan', $counts->awaiting_receipt, InvoiceResource::getUrl(parameters: $filter('awaiting_receipt')), 'clipboard-document-check', 'teal'],
+                ['Perakitan belum lengkap', $counts->assembly, InvoiceResource::getUrl(parameters: $filter('ready_for_assembly')), 'cpu-chip', 'blue'],
                 ['Anggaran belum direalisasikan', $counts->unreported, BudgetRequestResource::getUrl(parameters: $filter('unreported')), 'wallet', 'violet'],
                 ['Klaim garansi baru', $counts->claims, WarrantyClaimResource::getUrl(parameters: $pending), 'wrench-screwdriver', 'teal'],
                 ['Pekerjaan lewat tenggat', $counts->overdue, TaskResource::getUrl(parameters: $filter('overdue')), 'clock', 'rose'],

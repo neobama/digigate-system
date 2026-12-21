@@ -36,14 +36,15 @@ class Invoice extends Model
         'amount_paid' => 'decimal:2',
         'invoice_date' => 'date',
         'paid_date' => 'date',
+        'delivery_received_on' => 'date',
         'assembly_completed_manually' => 'boolean',
     ];
 
     protected static function booted()
     {
         static::saving(function ($invoice) {
-            // Recording a payment must not reprice a historical invoice.
-            if (! $invoice->exists || $invoice->isDirty(['items', 'discount', 'shipping_cost'])) {
+            // Linking a device type must not reprice a historical invoice.
+            if (! $invoice->exists || $invoice->isDirty(['discount', 'shipping_cost']) || $invoice->lineAmountsChanged()) {
                 $subtotal = 0;
                 foreach ($invoice->items ?? [] as $item) {
                     $subtotal += ($item['price'] ?? 0) * ($item['quantity'] ?? 1);
@@ -61,6 +62,18 @@ class Invoice extends Model
                 $invoice->paid_date = null;
             }
         });
+    }
+
+    private function lineAmountsChanged(): bool
+    {
+        if (! $this->isDirty('items')) {
+            return false;
+        }
+
+        $amounts = static fn (array $item) => [(string) ($item['quantity'] ?? 1), (string) ($item['price'] ?? 0)];
+
+        return array_map($amounts, array_values($this->items ?? []))
+            !== array_map($amounts, array_values($this->getOriginal('items') ?? []));
     }
 
     public function assemblies()
@@ -116,6 +129,16 @@ class Invoice extends Model
             ->whereRaw('total_amount > COALESCE(amount_paid, 0)');
     }
 
+    public function scopeAwaitingDispatch(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['proforma', 'partially_paid', 'paid']);
+    }
+
+    public function scopeAwaitingReceipt(Builder $query): Builder
+    {
+        return $query->where('status', 'delivered')->whereNull('delivery_received_on');
+    }
+
     public function remainingAmount(): float
     {
         return max(0, round((float) $this->total_amount - (float) $this->amount_paid, 2));
@@ -143,6 +166,10 @@ class Invoice extends Model
     {
         if (isset($this->assemblies_count)) {
             return (int) $this->assemblies_count;
+        }
+
+        if ($this->relationLoaded('assemblies')) {
+            return $this->assemblies->count();
         }
 
         return $this->assemblies()->count();

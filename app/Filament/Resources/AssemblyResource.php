@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AssemblyResource\Pages;
 use App\Filament\Resources\AssemblyResource\RelationManagers;
 use App\Models\Assembly;
+use App\Models\Invoice;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
@@ -15,6 +16,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 
@@ -42,6 +44,12 @@ class AssemblyResource extends Resource
                             ->orderByDesc('invoice_date')->orderBy('invoice_number')
                     )
                     ->label('Pilih Invoice (Paid / Delivered)')
+                    ->default(function () {
+                        $id = request()->query('invoice_id');
+
+                        return is_string($id) && Str::isUuid($id) && Invoice::withAssemblySlots()->whereKey($id)->exists()
+                            ? $id : null;
+                    })
                     ->preload()
                     ->searchable(['invoice_number'])
                     ->optionsLimit(25)

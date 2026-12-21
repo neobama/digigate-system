@@ -26,6 +26,7 @@ class DashboardTest extends TestCase
         DB::statement('CREATE TABLE invoices (id TEXT PRIMARY KEY, invoice_number TEXT, amount_paid NUMERIC, total_amount NUMERIC,
             invoice_date TEXT, status TEXT, items TEXT, client_name TEXT)');
         (require database_path('migrations/2026_12_21_234100_add_assembly_completed_manually_to_invoices.php'))->up();
+        (require database_path('migrations/2026_12_22_001000_add_delivery_receipt_to_invoices.php'))->up();
         DB::statement('CREATE TABLE assemblies (invoice_id TEXT)');
         DB::statement('CREATE TABLE incomes (id TEXT, invoice_id TEXT, description TEXT, amount NUMERIC, income_date TEXT)');
         DB::statement('CREATE TABLE invoice_payments (id TEXT, invoice_id TEXT, paid_at TEXT, amount NUMERIC)');
@@ -129,6 +130,20 @@ class DashboardTest extends TestCase
             ->test(ListInvoices::class)->assertSee('INV-001')->assertDontSee('INV-002')->assertDontSee('INV-003');
         DB::table('invoices')->where('id', 'b')->update(['assembly_completed_manually' => true]);
         $this->assertSame(0, app(BusinessOverview::class)->snapshot(now())['counts']->assembly);
+    }
+
+    public function test_shipping_queues_match_filters_without_counting_cancelled_or_received_orders(): void
+    {
+        $this->business();
+        DB::table('invoices')->where('id', 'b')->update(['status' => 'delivered']);
+        $counts = app(BusinessOverview::class)->snapshot(now())['counts'];
+        $this->assertSame(1, $counts->awaiting_dispatch);
+        $this->assertSame(1, $counts->awaiting_receipt);
+        Livewire::test(Dashboard::class)->assertSee('Pesanan belum terkirim')->assertSee('Perlu konfirmasi penerimaan');
+        Livewire::test(ListInvoices::class)->filterTable('awaiting_dispatch')->assertCountTableRecords(1)->assertSee('INV-001')
+            ->resetTableFilters()->filterTable('awaiting_receipt')->assertCountTableRecords(1)->assertSee('INV-002');
+        DB::table('invoices')->where('id', 'b')->update(['delivery_received_on' => '2026-12-20']);
+        $this->assertSame(0, app(BusinessOverview::class)->snapshot(now())['counts']->awaiting_receipt);
     }
 
     public function test_empty_business_has_no_fictitious_transactions(): void

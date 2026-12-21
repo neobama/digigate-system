@@ -164,6 +164,39 @@
 .dg-receipts strong { font-size: 1rem; font-weight: 640; letter-spacing: -.02em; }
 .dg-receipts a:hover strong { color: var(--dg-link); }
 
+/* Invoice progress dialog */
+.dg-order { display: grid; gap: 1rem; color: var(--dg-text); font-size: .875rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dg-order h3, .dg-order strong, .dg-order dd { font-weight: 650; color: var(--dg-ink); }
+.dg-order h3 { font-size: 1rem; }
+.dg-order small, .dg-order dt, .dg-order p { font-size: .79rem; color: var(--dg-muted); }
+.dg-order-next, .dg-order-head, .dg-order-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.dg-order-next { background: var(--dg-tint); padding: 1rem; border-radius: .85rem; }
+.dg-order-next > div { flex: 1 1 14rem; }
+.dg-order-next small { font-weight: 600; color: var(--dg-link); }
+.dg-order-steps, .dg-order-money { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.dg-order-steps li { display: flex; align-items: center; gap: .5rem; }
+.dg-order-steps svg { color: var(--tone); width: 1.3rem; flex: none; }
+.dg-order-steps strong { display: block; }
+.dg-order section { border: 1px solid var(--dg-edge); border-radius: .85rem; padding: 1rem; min-width: 0; }
+.dg-order-head { margin-bottom: .7rem; }
+.dg-order-next-links { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+.dg-order-money { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dg-order-row { padding-block: .35rem; }
+.dg-order summary { cursor: pointer; padding-top: .6rem; font-size: .82rem; font-weight: 600; color: var(--dg-link); }
+.dg-order-warning { padding: .75rem; margin-bottom: .5rem; border-left: 3px solid var(--dg-orange); background: var(--dg-bg); }
+.dg-order table { width: 100%; margin-bottom: .6rem; font-size: .825rem; }
+.dg-order :is(td, th) { text-align: right; padding: .5rem .25rem; border-bottom: 1px solid var(--dg-edge); }
+.dg-order th { font-weight: 550; color: var(--dg-muted); }
+.dg-order :is(td, th):first-child { text-align: left; width: 50%; }
+@media (max-width: 640px) {
+    .dg-order-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dg-order-money { grid-template-columns: 1fr; gap: .4rem; }
+    .dg-order-money > div { display: flex; justify-content: space-between; gap: .5rem; }
+    .dg-order section { padding: .75rem; }
+    .dg-order table { font-size: .76rem; }
+    .dg-order :is(td, th):not(:first-child) { white-space: nowrap; }
+}
+
 /* Monthly bars, with keyboard-accessible amounts. */
 .dg-flow { display: flex; flex-direction: column; }
 .dg-range { font-size: .77rem; min-height: 2.15rem; padding: .35rem 1.9rem .35rem .7rem; cursor: pointer; }

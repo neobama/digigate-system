@@ -203,14 +203,82 @@ class InvoicePdfController extends Controller
     }
 
     /**
-     * Save Surat Jalan PDF to S3 and create Document record
+     * Assembly records supply serial numbers. Units covered by a manual completion
+     * have no assembly record, so they are listed from the invoice items without a serial.
      */
+    protected function suratJalanRows(Invoice $invoice): array
+    {
+        $rows = $invoice->assemblies->map(fn (Assembly $assembly) => [
+            'name' => 'DigiGate '.$assembly->product_type.' - License',
+            'quantity' => 1,
+            'serial_number' => $assembly->serial_number ?: '-',
+        ])->values()->all();
+
+        if (! $invoice->assembly_completed_manually) {
+            return $rows;
+        }
+
+        $remaining = max(0, $invoice->expectedAssemblyCount() - count($rows));
+        $covered = count($rows);
+        foreach ($invoice->items ?? [] as $item) {
+            if ($remaining === 0) {
+                break;
+            }
+            $quantity = max(1, (int) ($item['quantity'] ?? 1));
+            if ($covered >= $quantity) {
+                $covered -= $quantity;
+
+                continue;
+            }
+            $quantity -= $covered;
+            $covered = 0;
+            $quantity = min($quantity, $remaining);
+            $rows[] = [
+                'name' => $item['name'] ?? 'Barang invoice',
+                'quantity' => $quantity,
+                'serial_number' => '-',
+            ];
+            $remaining -= $quantity;
+        }
+
+        if ($remaining > 0) {
+            $rows[] = [
+                'name' => 'Barang invoice '.$invoice->invoice_number,
+                'quantity' => $remaining,
+                'serial_number' => '-',
+            ];
+        }
+
+        return $rows;
+    }
+
+    protected function canGenerateSuratJalan(Invoice $invoice): bool
+    {
+        return $invoice->assemblies->isNotEmpty() || (bool) $invoice->assembly_completed_manually;
+    }
+
+    protected function suratJalanUnavailable(string $message)
+    {
+        $message = e($message);
+        $back = e(url('/invoices'));
+
+        return response(<<<HTML
+            <!doctype html>
+            <html lang="id"><head><meta charset="utf-8"><title>Surat jalan</title></head>
+            <body style="font-family: system-ui, sans-serif; padding: 32px; color: #152238">
+                <h1 style="font-size: 20px">Surat jalan belum dapat dibuat</h1>
+                <p>{$message}</p>
+                <p><a href="{$back}">Kembali ke daftar invoice</a></p>
+            </body></html>
+            HTML, 422)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    /** Save Surat Jalan PDF to S3 and create Document record. */
     protected function saveSuratJalanToDocument(Invoice $invoice): ?Document
     {
-        // Get assemblies for this invoice
-        $assemblies = $invoice->assemblies;
-        
-        if ($assemblies->isEmpty()) {
+        $rows = $this->suratJalanRows($invoice);
+
+        if ($rows === []) {
             \Log::warning("No assemblies found for invoice: {$invoice->id}");
             return null;
         }
@@ -230,7 +298,7 @@ class InvoicePdfController extends Controller
             'kopSurat', 
             'suratJalanNumber', 
             'tanggal', 
-            'assemblies'
+            'rows'
         ));
         $pdfContent = $pdf->output();
         
@@ -290,12 +358,11 @@ class InvoicePdfController extends Controller
     public function suratJalan(Invoice $invoice)
     {
         if (! in_array($invoice->status, ['paid', 'delivered'], true)) {
-            return redirect()->back()->with('error', 'Surat jalan hanya bisa digenerate setelah invoice berstatus Paid. Status tidak diubah otomatis ke Delivered.');
+            return $this->suratJalanUnavailable('Surat jalan hanya bisa dibuat setelah invoice berstatus Paid. Status tidak diubah otomatis ke Delivered.');
         }
 
-        // Check if invoice has assemblies
-        if ($invoice->assemblies->isEmpty()) {
-            return redirect()->back()->with('error', 'Invoice belum memiliki assembly. Silakan buat assembly terlebih dahulu.');
+        if (! $this->canGenerateSuratJalan($invoice)) {
+            return $this->suratJalanUnavailable('Invoice belum memiliki assembly. Buat assembly terlebih dahulu, atau tandai perakitan sudah selesai dari daftar invoice.');
         }
         
         // Save PDF to S3 and create/update document
@@ -307,14 +374,14 @@ class InvoicePdfController extends Controller
             $kopSurat = $this->getKopSuratBase64();
             $suratJalanNumber = $this->generateSuratJalanNumber();
             $tanggal = Carbon::now();
-            $assemblies = $invoice->assemblies;
+            $rows = $this->suratJalanRows($invoice);
             
             $pdf = Pdf::loadView('invoices.surat-jalan', compact(
                 'invoice', 
                 'kopSurat', 
                 'suratJalanNumber', 
                 'tanggal', 
-                'assemblies'
+                'rows'
             ));
             return $pdf->download("surat-jalan-{$suratJalanNumber}.pdf");
         }
@@ -336,14 +403,14 @@ class InvoicePdfController extends Controller
         $kopSurat = $this->getKopSuratBase64();
         $suratJalanNumber = $this->generateSuratJalanNumber();
         $tanggal = Carbon::now();
-        $assemblies = $invoice->assemblies;
+        $rows = $this->suratJalanRows($invoice);
         
         $pdf = Pdf::loadView('invoices.surat-jalan', compact(
             'invoice', 
             'kopSurat', 
             'suratJalanNumber', 
             'tanggal', 
-            'assemblies'
+            'rows'
         ));
         // Create safe download filename
         $safeDownloadName = str_replace('/', '-', $suratJalanNumber);

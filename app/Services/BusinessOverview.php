@@ -51,6 +51,8 @@ final class BusinessOverview
             ->selectSub($unpaid->selectRaw('COUNT(*)'), 'unpaid')
             ->selectSub(Invoice::where('invoice_date', '>=', $month->toDateString())->where('invoice_date', '<', $end)->selectRaw('COUNT(*)'), 'issued')
             ->selectSub(Invoice::withAssemblySlots()->selectRaw('COUNT(*)'), 'assembly')
+            ->selectSub(Invoice::awaitingDispatch()->selectRaw('COUNT(*)'), 'awaiting_dispatch')
+            ->selectSub(Invoice::awaitingReceipt()->selectRaw('COUNT(*)'), 'awaiting_receipt')
             ->selectSub(Task::overdue()->selectRaw('COUNT(*)'), 'overdue')
             ->selectSub(WarrantyClaim::where('status', 'pending')->selectRaw('COUNT(*)'), 'claims')
             ->selectSub(BudgetRequest::where('status', 'paid')->whereNull('realization_submitted_at')->selectRaw('COUNT(*)'), 'unreported')

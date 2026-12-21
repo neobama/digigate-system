@@ -6,7 +6,9 @@ use App\Filament\Resources\InvoiceResource\Pages;
 use App\Filament\Resources\InvoiceResource\RelationManagers;
 use App\Models\Invoice;
 use App\Services\ActivityLogService;
+use App\Services\DeviceTypeCatalog;
 use App\Services\InvoicePaymentService;
+use App\Services\InvoiceProgress;
 use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -62,6 +64,13 @@ class InvoiceResource extends Resource
                             Forms\Components\TextInput::make('name')
                                 ->label('Nama Perangkat')
                                 ->required(),
+                            Forms\Components\Select::make('device_type_code')
+                                ->label('Tipe perangkat untuk cek stok')
+                                ->options(fn () => DeviceTypeCatalog::productTypeOptions())
+                                ->searchable()
+                                ->placeholder('Cocokkan dari nama perangkat')
+                                ->helperText('Pilih jika nama barang berbeda dari kode atau nama di katalog.')
+                                ->dehydrated(fn ($state) => filled($state)),
                             Forms\Components\TextInput::make('quantity')
                                 ->label('Jumlah')
                                 ->numeric()
@@ -116,12 +125,20 @@ class InvoiceResource extends Resource
     {
         $showAssembly = static::class === self::class;
 
+        if ($showAssembly) {
+            $table->recordUrl(null)->recordAction('orderProgress');
+        }
+
         return $table
             ->modifyQueryUsing(fn (Builder $query) => $query
                 ->with('billingDocuments:id,related_invoice_id,name,file_name,category')
                 ->when($showAssembly, fn (Builder $query) => $query->withCount('assemblies')))
             ->columns([
-                Tables\Columns\TextColumn::make('invoice_number')->label('Nomor invoice')->searchable(),
+                Tables\Columns\TextColumn::make('invoice_number')
+                    ->label('Nomor invoice')
+                    ->searchable()
+                    ->color($showAssembly ? 'primary' : null)
+                    ->description(fn (Invoice $record) => $showAssembly ? InvoiceProgress::stage($record) : null),
                 Tables\Columns\TextColumn::make('client_name')->label('Klien')->searchable(),
                 Tables\Columns\TextColumn::make('total_amount')->label('Total')->money('IDR'),
                 Tables\Columns\TextColumn::make('amount_paid')->label('Dibayar')->money('IDR'),
@@ -163,6 +180,14 @@ class InvoiceResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
                     ->options(self::STATUS_LABELS),
+                Tables\Filters\Filter::make('awaiting_dispatch')
+                    ->visible($showAssembly)
+                    ->label('Pesanan belum terkirim')
+                    ->query(fn (Builder $query) => $query->awaitingDispatch()),
+                Tables\Filters\Filter::make('awaiting_receipt')
+                    ->visible($showAssembly)
+                    ->label('Terkirim, belum dikonfirmasi diterima')
+                    ->query(fn (Builder $query) => $query->awaitingReceipt()),
                 Tables\Filters\Filter::make('unpaid')
                     ->label('Belum lunas')
                     ->query(fn (Builder $query) => $query->awaitingPayment()),
@@ -216,6 +241,7 @@ class InvoiceResource extends Resource
             ])
             ->defaultSort('invoice_date', 'desc')
             ->actions(Tables\Actions\ActionGroup::make([
+                ...($showAssembly ? [self::progressAction(), self::confirmReceiptAction()] : []),
                 Tables\Actions\EditAction::make(),
                 ...($showAssembly ? [self::assemblyOverrideAction(true), self::assemblyOverrideAction(false)] : []),
                 Tables\Actions\Action::make('recordPayment')
@@ -349,6 +375,7 @@ class InvoiceResource extends Resource
                     ->url(fn (Invoice $record) => route('invoices.surat-jalan.pdf', $record))
                     ->openUrlInNewTab()
                     ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
+                        && (! $showAssembly || $record->assemblyCount() > 0 || $record->assembly_completed_manually)
                         && ! $record->billingDocument('surat_jalan')),
                 Tables\Actions\Action::make('viewSuratJalan')
                     ->label('Lihat surat jalan')
@@ -375,8 +402,10 @@ class InvoiceResource extends Resource
                             ->rows(2),
                         Forms\Components\Select::make('category')
                             ->label('Kategori')
-                            ->options([
+                            ->options(fn (Invoice $record) => [
                                 'invoice' => 'Invoice',
+                                ...($showAssembly && in_array($record->status, Invoice::ASSEMBLY_STATUSES, true)
+                                    && ! $record->billingDocument('surat_jalan') ? ['surat_jalan' => 'Surat jalan'] : []),
                                 'contract' => 'Kontrak',
                                 'certificate' => 'Sertifikat',
                                 'other' => 'Lainnya',
@@ -474,6 +503,58 @@ class InvoiceResource extends Resource
                             ->withFilename(fn () => 'invoices-' . now()->format('Y-m') . '-' . date('His')),
                     ]),
             ]);
+    }
+
+    private static function progressAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('orderProgress')
+            ->label('Progres pesanan')
+            ->icon('heroicon-o-clipboard-document-list')
+            ->modalHeading(fn (Invoice $record) => 'Progres pesanan · '.$record->invoice_number)
+            ->modalDescription(fn (Invoice $record) => $record->client_name.' · '.$record->invoice_date?->translatedFormat('d M Y'))
+            ->modalContent(fn (Invoice $record) => view('filament.invoices.progress', app(InvoiceProgress::class)->details($record)))
+            ->modalWidth('4xl')
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup');
+    }
+
+    private static function confirmReceiptAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('confirmReceipt')
+            ->label('Konfirmasi penerimaan')
+            ->icon('heroicon-o-clipboard-document-check')
+            ->visible(fn (Invoice $record) => $record->status === 'delivered' && ! $record->delivery_received_on)
+            ->modalHeading(fn (Invoice $record) => 'Konfirmasi penerimaan · '.$record->invoice_number)
+            ->modalDescription(fn (Invoice $record) => "Isi setelah {$record->client_name} mengonfirmasi barang sudah diterima.")
+            ->modalSubmitActionLabel('Simpan konfirmasi')
+            ->form([
+                Forms\Components\TextInput::make('delivery_received_by')
+                    ->label('Nama penerima')->required()->maxLength(255),
+                Forms\Components\DatePicker::make('delivery_received_on')
+                    ->label('Tanggal diterima')->required()
+                    ->minDate(fn (Invoice $record) => $record->invoice_date)
+                    ->maxDate(today()),
+            ])
+            ->action(function (Invoice $record, array $data) {
+                abort_unless(auth()->user()?->canAccessPanel(Filament::getPanel('admin')), 403);
+
+                DB::transaction(function () use ($record, $data) {
+                    $invoice = Invoice::awaitingReceipt()->lockForUpdate()->find($record->id);
+                    $receivedOn = \Illuminate\Support\Carbon::parse($data['delivery_received_on'])->startOfDay();
+                    if (! $invoice || blank(trim($data['delivery_received_by']))
+                        || $invoice->invoice_date?->gt($receivedOn) || $receivedOn->isFuture()) {
+                        Notification::make()->warning()->title('Periksa kembali status dan tanggal invoice.')->send();
+
+                        return;
+                    }
+
+                    $invoice->delivery_received_by = trim($data['delivery_received_by']);
+                    $invoice->delivery_received_on = $data['delivery_received_on'];
+                    $invoice->saveQuietly();
+                    ActivityLogService::logUpdate($invoice, [], $data, 'konfirmasi penerimaan '.$invoice->invoice_number);
+                    Notification::make()->success()->title('Penerimaan barang dikonfirmasi')->send();
+                });
+            });
     }
 
     private static function assemblyOverrideAction(bool $complete): Tables\Actions\Action
