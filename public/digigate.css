@@ -232,6 +232,85 @@
     .dg-approval-actions > * { flex: 1 1 0; }
 }
 
+/* Task monitoring */
+.dg-monitor { display: grid; gap: 1rem; color: var(--dg-text); }
+.dg-monitor-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1rem; }
+.dg-monitor-toolbar label { display: grid; gap: .25rem; font-size: .78rem; color: var(--dg-muted); }
+.dg-monitor-toolbar select { min-width: 11rem; min-height: 2.35rem; padding: .35rem .65rem; border: 1px solid var(--dg-edge); border-radius: .6rem; background: var(--dg-panel); color: var(--dg-ink); font-size: .85rem; }
+.dg-monitor-month { display: flex; align-items: center; gap: .35rem; }
+.dg-monitor-month strong { min-width: 9rem; text-align: center; color: var(--dg-ink); }
+.dg-monitor-month button { display: inline-flex; align-items: center; justify-content: center; min-width: 2.35rem; min-height: 2.35rem; border: 1px solid var(--dg-edge); border-radius: .6rem; background: var(--dg-panel); color: var(--dg-text); }
+.dg-monitor-month button svg { width: 1.1rem; height: 1.1rem; }
+.dg-monitor-month .dg-monitor-today { padding: 0 .75rem; font-size: .82rem; }
+.dg-monitor-check { display: flex !important; flex-direction: row; align-items: center; gap: .45rem !important; min-height: 2.35rem; color: var(--dg-text) !important; font-size: .85rem !important; cursor: pointer; }
+.dg-monitor-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .75rem; }
+.dg-monitor-summary > * { display: grid; gap: .2rem; padding: .8rem 1rem; border: 1px solid var(--dg-edge); border-radius: .8rem; background: var(--dg-panel); text-align: left; }
+.dg-monitor-summary small { color: var(--dg-muted); font-size: .76rem; }
+.dg-monitor-summary strong { color: var(--dg-ink); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.dg-monitor-summary .is-alert strong { color: #c13b59; }
+.dark .dg-monitor-summary .is-alert strong { color: #ff95aa; }
+.dg-monitor-summary .is-done strong { color: #04776b; }
+.dark .dg-monitor-summary .is-done strong { color: #69deca; }
+.dg-monitor-summary button { cursor: pointer; }
+.dg-monitor-summary button.is-active { border-color: var(--dg-link); background: var(--dg-tint); }
+.dg-monitor-note { margin: 0; color: var(--dg-muted); font-size: .8rem; }
+.dg-kanban { display: grid; grid-template-columns: repeat(4, minmax(15rem, 1fr)); gap: .75rem; overflow-x: auto; align-items: start; padding-bottom: .25rem; }
+.dg-kanban-column { display: grid; gap: .6rem; padding: .7rem; border: 1px solid var(--dg-edge); border-radius: .85rem; background: var(--dg-bg); min-width: 0; }
+.dg-kanban-column > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .1rem .25rem; }
+.dg-kanban-column h2 { margin: 0; color: var(--dg-ink); font-size: .88rem; font-weight: 650; }
+.dg-kanban-column > header b { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 999px; background: var(--dg-panel); color: var(--dg-ink); text-align: center; font-size: .78rem; }
+.dg-kanban-attention { border-top: 3px solid #c13b59; }
+.dg-kanban-completed { border-top: 3px solid #04776b; }
+.dg-kanban-in_progress { border-top: 3px solid var(--dg-blue); }
+.dg-kanban-pending { border-top: 3px solid var(--dg-orange); }
+.dg-kanban-cards { display: grid; gap: .55rem; max-height: 42rem; overflow-y: auto; }
+.dg-kanban-card { display: grid; gap: .35rem; padding: .75rem; border: 1px solid var(--dg-edge); border-radius: .7rem; background: var(--dg-panel); overflow-wrap: anywhere; }
+.dg-kanban-tags { display: flex; flex-wrap: wrap; gap: .3rem; }
+.dg-kanban-title { color: var(--dg-ink); font-weight: 620; font-size: .9rem; }
+.dg-kanban-title:hover { color: var(--dg-link); }
+.dg-kanban-date, .dg-kanban-people { display: flex; align-items: center; gap: .3rem; margin: 0; color: var(--dg-muted); font-size: .78rem; }
+.dg-kanban-date svg { width: .9rem; height: .9rem; }
+.dg-kanban-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .4rem; margin-top: .15rem; }
+.dg-kanban-proof { font-size: .75rem; color: var(--dg-muted); }
+.dg-kanban-proof.is-missing { color: #b0560d; font-weight: 600; }
+.dark .dg-kanban-proof.is-missing { color: #ffb676; }
+.dg-kanban-empty { margin: 0; padding: 1rem .5rem; color: var(--dg-muted); font-size: .82rem; text-align: center; }
+.dg-monitor-progress { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--dg-edge); border-radius: .85rem; background: var(--dg-panel); }
+.dg-monitor-progress-head h2 { margin: 0; color: var(--dg-ink); font-size: 1rem; font-weight: 650; }
+.dg-monitor-progress-head p { margin: .2rem 0 0; color: var(--dg-muted); font-size: .8rem; }
+.dg-monitor-table-wrap { overflow-x: auto; }
+.dg-monitor-progress table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.dg-monitor-progress :is(th, td) { padding: .55rem .45rem; border-bottom: 1px solid var(--dg-edge); text-align: right; white-space: nowrap; }
+.dg-monitor-progress :is(th, td):first-child { text-align: left; }
+.dg-monitor-progress th { color: var(--dg-muted); font-weight: 550; }
+.dg-monitor-progress tr.is-selected td { background: var(--dg-tint); }
+.dg-monitor-bar { display: inline-block; width: 6rem; height: .45rem; margin-right: .4rem; border-radius: 999px; background: var(--dg-edge); vertical-align: middle; overflow: hidden; }
+.dg-monitor-bar span { display: block; height: 100%; background: #04776b; }
+.dg-monitor-detail { display: grid; gap: .85rem; color: var(--dg-text); font-size: .86rem; }
+.dg-monitor-detail section { display: grid; gap: .45rem; padding: .85rem; border: 1px solid var(--dg-edge); border-radius: .75rem; }
+.dg-monitor-detail h3 { margin: 0; color: var(--dg-ink); font-size: .95rem; }
+.dg-monitor-detail p { margin: 0; color: var(--dg-muted); }
+.dg-monitor-proofs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.dg-monitor-proofs img { width: 100%; height: 6rem; object-fit: cover; border-radius: .5rem; border: 1px solid var(--dg-edge); }
+@media (max-width: 900px) {
+    .dg-monitor-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dg-kanban { grid-template-columns: minmax(0, 1fr); overflow-x: visible; }
+    .dg-kanban-cards { max-height: none; }
+}
+@media (max-width: 640px) {
+    .dg-monitor-toolbar select { min-width: 0; width: 100%; }
+    .dg-monitor-toolbar label { flex: 1 1 9rem; }
+    .dg-monitor-proofs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dg-monitor-table-wrap { overflow-x: visible; }
+    .dg-monitor-progress thead { display: none; }
+    .dg-monitor-progress table, .dg-monitor-progress tbody, .dg-monitor-progress tr, .dg-monitor-progress td { display: block; width: 100%; }
+    .dg-monitor-progress tbody tr { padding: .55rem 0; border-bottom: 1px solid var(--dg-edge); }
+    .dg-monitor-progress tbody tr:last-child { border-bottom: 0; }
+    .dg-monitor-progress td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .3rem 0; border-bottom: 0; text-align: right; }
+    .dg-monitor-progress td:first-child { justify-content: flex-start; font-weight: 650; }
+    .dg-monitor-progress td[data-label]::before { content: attr(data-label); color: var(--dg-muted); font-weight: 400; }
+}
+
 /* Monthly bars, with keyboard-accessible amounts. */
 .dg-flow { display: flex; flex-direction: column; }
 .dg-range { font-size: .77rem; min-height: 2.15rem; padding: .35rem 1.9rem .35rem .7rem; cursor: pointer; }

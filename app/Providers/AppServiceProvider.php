@@ -103,6 +103,13 @@ class AppServiceProvider extends ServiceProvider
                 ->dailyAt('09:00')
                 ->timezone($tz)
                 ->withoutOverlapping();
+
+            // Pengingat tenggat pekerjaan untuk petugas yang ditugaskan.
+            $schedule->command('tasks:remind-deadlines')
+                ->weekdays()
+                ->dailyAt('08:30')
+                ->timezone($tz)
+                ->withoutOverlapping();
         });
     }
 }

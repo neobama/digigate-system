@@ -83,7 +83,29 @@ class MyTasks extends Page implements HasForms
 
         // Only open deep links already included in this employee's calendar.
         $task = request()->query('task');
-        if (is_string($task) && in_array($task, array_column($this->tasks, 'id'), true)) {
+        if (! is_string($task) || $task === '') {
+            return;
+        }
+
+        $employee = Auth::user()?->employee;
+        if ($employee && ! in_array($task, array_column($this->tasks, 'id'), true)) {
+            $linked = Task::query()
+                ->whereKey($task)
+                ->when($employee && ! $employee->isSupervisor(), fn ($query) => $query->whereHas(
+                    'employees',
+                    fn ($query) => $query->where('employees.id', $employee->id),
+                ))
+                ->first(['id', 'start_date', 'end_date']);
+
+            if ($linked && ($linked->end_date || $linked->start_date)) {
+                $date = Carbon::parse($linked->end_date ?? $linked->start_date);
+                $this->currentMonth = $date->month;
+                $this->currentYear = $date->year;
+                $this->loadTasks();
+            }
+        }
+
+        if (in_array($task, array_column($this->tasks, 'id'), true)) {
             $this->openTask($task);
         }
     }
