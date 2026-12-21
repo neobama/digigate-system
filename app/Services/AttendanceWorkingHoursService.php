@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class AttendanceWorkingHoursService
@@ -48,17 +49,7 @@ class AttendanceWorkingHoursService
 
     public function resolveNextType(Employee $employee): ?AttendanceType
     {
-        $today = now($this->timezone());
-
-        if (! $this->findForDay($employee, $today, AttendanceType::TapIn)) {
-            return AttendanceType::TapIn;
-        }
-
-        if (! $this->findForDay($employee, $today, AttendanceType::TapOut)) {
-            return AttendanceType::TapOut;
-        }
-
-        return null;
+        return $this->dailySummary($employee, now($this->timezone()))['next_type'];
     }
 
     public function calculateMinutes(?Attendance $tapIn, ?Attendance $tapOut, bool $approvedOnly = true): ?int
@@ -78,10 +69,30 @@ class AttendanceWorkingHoursService
         return (int) $tapIn->recorded_at->diffInMinutes($tapOut->recorded_at);
     }
 
-    public function dailySummary(Employee $employee, Carbon $date): array
+    /** Load only the taps needed for the requested date and employees on this page. */
+    public function employeesForDate(Carbon $date): Builder
     {
-        $tapIn = $this->findForDay($employee, $date, AttendanceType::TapIn);
-        $tapOut = $this->findForDay($employee, $date, AttendanceType::TapOut);
+        return Employee::query()
+            ->where('is_active', true)
+            ->with(['attendances' => fn ($relation) => $this->dayTaps($relation->getQuery(), $date)]);
+    }
+
+    private function dayTaps(Builder $query, Carbon $date): Builder
+    {
+        return $query
+            ->select(['id', 'employee_id', 'type', 'recorded_at', 'status', 'is_within_radius', 'change_request_note', 'proposed_recorded_at'])
+            ->whereBetween('recorded_at', $this->dayRange($date))
+            ->whereIn('status', ['pending', 'approved'])
+            ->orderBy('recorded_at')
+            ->orderBy('id');
+    }
+
+    /** @param  Collection<int, Attendance>|null  $dayTaps  Ordered taps from employeesForDate(). */
+    public function dailySummary(Employee $employee, Carbon $date, ?Collection $dayTaps = null): array
+    {
+        $dayTaps ??= $this->dayTaps($employee->attendances()->getQuery(), $date)->get();
+        $tapIn = $dayTaps->firstWhere('type', AttendanceType::TapIn);
+        $tapOut = $dayTaps->firstWhere('type', AttendanceType::TapOut);
         $minutes = $this->calculateMinutes($tapIn, $tapOut);
 
         return [
@@ -89,6 +100,7 @@ class AttendanceWorkingHoursService
             'date' => $date->copy()->startOfDay(),
             'tap_in' => $tapIn,
             'tap_out' => $tapOut,
+            'next_type' => ! $tapIn ? AttendanceType::TapIn : (! $tapOut ? AttendanceType::TapOut : null),
             'working_minutes' => $minutes,
             'working_hours_label' => self::formatMinutes($minutes),
             'is_complete' => $tapIn !== null && $tapOut !== null,
@@ -101,8 +113,8 @@ class AttendanceWorkingHoursService
      */
     public function summariesForDate(Carbon $date, ?string $employeeId = null): Collection
     {
-        $query = Employee::query()
-            ->where('is_active', true)
+        $query = $this->employeesForDate($date)
+            ->select(['id', 'name'])
             ->orderBy('name');
 
         if ($employeeId) {
@@ -111,7 +123,7 @@ class AttendanceWorkingHoursService
 
         return $query
             ->get()
-            ->map(fn (Employee $employee) => $this->dailySummary($employee, $date));
+            ->map(fn (Employee $employee) => $this->dailySummary($employee, $date, $employee->attendances));
     }
 
     public static function formatMinutes(?int $minutes): string

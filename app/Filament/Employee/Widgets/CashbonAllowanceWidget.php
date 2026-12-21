@@ -10,6 +10,8 @@ class CashbonAllowanceWidget extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    protected static ?string $pollingInterval = '30s';
+
     protected function getStats(): array
     {
         $employee = Auth::user()->employee;
@@ -24,7 +26,7 @@ class CashbonAllowanceWidget extends BaseWidget
 
         $maxAllowance = $employee->getMaxCashbonPerMonth();
         $used = $employee->getCurrentMonthCashbonTotal();
-        $remaining = $employee->getRemainingCashbonAllowance();
+        $remaining = max(0, $maxAllowance - $used);
         $percentage = $maxAllowance > 0 ? round(($used / $maxAllowance) * 100, 1) : 0;
 
         return [

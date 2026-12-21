@@ -51,10 +51,12 @@ final class DonoPromptCache
      */
     public static function taskCalendarContext(): string
     {
-        $tz = 'Asia/Jakarta';
-        $today = now($tz)->toDateString();
-        $ttl = max(60, now($tz)->endOfDay()->diffInSeconds(now($tz)));
+        $now = now('Asia/Jakarta');
 
-        return Cache::remember("dono.calendar_context.{$today}", $ttl, fn () => DonoApplicationCatalog::taskCalendarContextBlock());
+        return Cache::remember(
+            'dono.calendar_context.'.$now->toDateString(),
+            $now->copy()->addDay()->startOfDay(),
+            fn () => DonoApplicationCatalog::taskCalendarContextBlock(),
+        );
     }
 }

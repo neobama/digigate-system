@@ -15,6 +15,8 @@ class ProcessDonoChatJob implements ShouldQueue
 
     public int $tries = 2;
 
+    public int $backoff = 3;
+
     public int $timeout = 45;
 
     /**
@@ -34,33 +36,21 @@ class ProcessDonoChatJob implements ShouldQueue
             Auth::onceUsingId($this->userId);
         }
 
-        try {
-            $payload = $donoChat->parseIntent($this->message, $this->history, $this->panel);
-            Cache::put($this->cacheKey(), [
-                'status' => 'done',
-                'payload' => $payload,
-            ], now()->addMinutes(10));
-        } catch (\Throwable $e) {
-            Log::error('ProcessDonoChatJob failed', [
-                'job_id' => $this->jobId,
-                'error' => $e->getMessage(),
-            ]);
-
-            Cache::put($this->cacheKey(), [
-                'status' => 'failed',
-                'payload' => [
-                    'reply' => 'Maaf, Dono sedang error. Coba lagi sebentar.',
-                    'intent' => 'unknown',
-                    'action' => null,
-                ],
-            ], now()->addMinutes(10));
-
-            throw $e;
-        }
+        // A transient exception must leave the pending result intact for the retry.
+        $payload = $donoChat->parseIntent($this->message, $this->history, $this->panel);
+        Cache::put($this->cacheKey(), [
+            'status' => 'done',
+            'payload' => $payload,
+        ], now()->addMinutes(10));
     }
 
     public function failed(?\Throwable $e): void
     {
+        Log::error('ProcessDonoChatJob failed', [
+            'job_id' => $this->jobId,
+            'error' => $e?->getMessage(),
+        ]);
+
         Cache::put($this->cacheKey(), [
             'status' => 'failed',
             'payload' => [

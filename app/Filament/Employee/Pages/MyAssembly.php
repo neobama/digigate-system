@@ -4,7 +4,6 @@ namespace App\Filament\Employee\Pages;
 
 use App\Models\Assembly;
 use App\Models\Component;
-use App\Models\Invoice;
 use App\Services\AssemblyInvoiceValidator;
 use App\Support\AssemblySerialNumberGenerator;
 use Filament\Forms;
@@ -54,23 +53,15 @@ class MyAssembly extends Page implements Tables\Contracts\HasTable
                                 name: 'invoice',
                                 titleAttribute: 'invoice_number',
                                 modifyQueryUsing: fn (Builder $query) => $query
-                                    ->whereIn('status', ['paid', 'delivered'])
-                                    ->withCount('assemblies')
+                                    ->withAssemblySlots()
+                                    ->orderByDesc('invoice_date')->orderBy('invoice_number')
                             )
                             ->label('Pilih Invoice (Paid / Delivered)')
                             ->preload()
-                            ->searchable()
+                            ->searchable(['invoice_number'])
+                            ->optionsLimit(25)
                             ->required()
-                            ->disableOptionWhen(function ($value): bool {
-                                if (! $value) {
-                                    return false;
-                                }
-
-                                $invoice = Invoice::withCount('assemblies')->find($value);
-
-                                return $invoice && ! $invoice->canCreateMoreAssemblies();
-                            })
-                            ->helperText('Invoice yang sudah selesai dirakit tidak bisa dipilih lagi.'),
+                            ->helperText('Cari nomor invoice. Hanya invoice dengan sisa unit yang ditampilkan.'),
                         
                         Forms\Components\Select::make('product_type')
                             ->label('Produk Yang Dirakit')

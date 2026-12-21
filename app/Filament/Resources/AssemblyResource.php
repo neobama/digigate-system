@@ -5,7 +5,6 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\AssemblyResource\Pages;
 use App\Filament\Resources\AssemblyResource\RelationManagers;
 use App\Models\Assembly;
-use App\Models\Invoice;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
@@ -35,32 +34,16 @@ class AssemblyResource extends Resource
                     ->relationship(
                         name: 'invoice',
                         titleAttribute: 'invoice_number',
-                        modifyQueryUsing: fn (Builder $query) => $query
-                            ->whereIn('status', ['paid', 'delivered'])
-                            ->withCount('assemblies')
+                        modifyQueryUsing: fn (Builder $query, $livewire) => $query
+                            ->withAssemblySlots($livewire instanceof EditRecord ? $livewire->record?->invoice_id : null)
+                            ->orderByDesc('invoice_date')->orderBy('invoice_number')
                     )
                     ->label('Pilih Invoice (Paid / Delivered)')
                     ->preload()
-                    ->searchable()
+                    ->searchable(['invoice_number'])
+                    ->optionsLimit(25)
                     ->required()
-                    ->disableOptionWhen(function ($value, Forms\Get $get, $livewire): bool {
-                        if (! $value) {
-                            return false;
-                        }
-
-                        $invoice = Invoice::withCount('assemblies')->find($value);
-
-                        if (! $invoice) {
-                            return false;
-                        }
-
-                        if ($livewire instanceof EditRecord && $livewire->record?->invoice_id === $value) {
-                            return false;
-                        }
-
-                        return ! $invoice->canCreateMoreAssemblies();
-                    })
-                    ->helperText('Invoice yang sudah selesai dirakit tidak bisa dipilih lagi.'),
+                    ->helperText('Cari nomor invoice. Invoice yang sudah selesai dirakit tidak ditampilkan, kecuali invoice rakitan ini.'),
                 
                 Forms\Components\Select::make('product_type')
                     ->label('Produk Yang Dirakit')

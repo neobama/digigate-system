@@ -160,8 +160,11 @@
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
     const pollStatus = async (jobId) => {
-        const maxAttempts = 60;
-        for (let i = 0; i < maxAttempts; i++) {
+        // Allow both 45-second queue attempts, with fewer checks for slow replies.
+        let delay = 500;
+        for (let i = 0; i < 30; i++) {
+            await sleep(delay);
+            delay = Math.min(delay * 2, 4000);
             const res = await fetch('/dono/chat/' + encodeURIComponent(jobId), {
                 headers: {
                     'Accept': 'application/json',
@@ -171,53 +174,66 @@
             if (res.status === 404) {
                 return { reply: 'Hasil chat tidak ditemukan. Kirim ulang pesan.', action: null };
             }
+            if (!res.ok) throw new Error('status unavailable');
             const data = await res.json();
             if (data.status === 'done' || data.status === 'failed') {
                 return data;
             }
-            await sleep(500);
         }
-        return { reply: 'Dono masih memproses terlalu lama. Coba lagi.', action: null };
+        return { status: 'pending', reply: 'Pesan masih dalam antrean. Cek lagi tanpa mengirim ulang.' };
     };
 
-    const send = async () => {
+    const enqueue = async (text) => {
+        const res = await fetch('/dono/chat', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
+            },
+            body: JSON.stringify({
+                message: text,
+                panel: window.location.pathname.startsWith('/employee') ? 'employee' : 'admin',
+            }),
+        });
+        const queued = await res.json();
+        if (!queued.job_id) throw new Error('missing job_id');
+        return queued.job_id;
+    };
+
+    const send = async (jobId = null) => {
         const text = (input.value || '').trim();
-        if (!text || loading) return;
+        if (loading || (!jobId && !text)) return;
         loading = true;
-        input.value = '';
-        addMessage('user', text);
+        setAction(null);
+        if (!jobId) {
+            input.value = '';
+            addMessage('user', text);
+        }
         addMessage('assistant', 'Dono sedang berpikir...');
         const thinkingNode = messages.lastChild;
+        let data;
         try {
-            const res = await fetch('/dono/chat', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
-                body: JSON.stringify({
-                    message: text,
-                    panel: window.location.pathname.startsWith('/employee') ? 'employee' : 'admin',
-                }),
-            });
-            const queued = await res.json();
-            if (!queued.job_id) {
-                throw new Error('missing job_id');
-            }
-            const data = await pollStatus(queued.job_id);
-            if (thinkingNode && thinkingNode.parentNode === messages) {
-                messages.removeChild(thinkingNode);
-            }
-            addMessage('assistant', data.reply || 'Siap.');
-            setAction(data.action || null);
-        } catch (e) {
-            if (thinkingNode && thinkingNode.parentNode === messages) {
-                messages.removeChild(thinkingNode);
-            }
-            addMessage('assistant', 'Maaf, Dono sedang error. Coba lagi.');
+            jobId = jobId || await enqueue(text);
+            data = await pollStatus(jobId);
+        } catch {
+            data = jobId
+                ? { status: 'pending', reply: 'Belum bisa mengambil balasan. Cek lagi sebentar.' }
+                : { reply: 'Pesan gagal dikirim. Coba lagi.' };
         } finally {
+            thinkingNode.remove();
             loading = false;
+        }
+        addMessage('assistant', data.reply || 'Siap.');
+        if (data.status === 'pending') {
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Cek lagi';
+            retry.style.color = '#2563eb';
+            retry.addEventListener('click', () => send(jobId));
+            actionEl.appendChild(retry);
+        } else {
+            setAction(data.action);
         }
     };
 
@@ -225,7 +241,7 @@
         panelEl.style.display = panelEl.style.display === 'none' ? 'block' : 'none';
     });
     closeBtn.addEventListener('click', () => { panelEl.style.display = 'none'; });
-    sendBtn.addEventListener('click', send);
+    sendBtn.addEventListener('click', () => send());
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
             e.preventDefault();

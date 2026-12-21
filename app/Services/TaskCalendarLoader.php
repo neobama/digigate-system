@@ -18,27 +18,53 @@ class TaskCalendarLoader
      */
     public static function forMonth(int $year, int $month, ?callable $constrain = null): Collection
     {
+        return self::monthQuery($year, $month, $constrain)->with('employees')->get();
+    }
+
+    private static function monthQuery(int $year, int $month, ?callable $constrain): Builder
+    {
         $startOfMonth = Carbon::create($year, $month, 1)->startOfMonth();
-        $endOfMonth = Carbon::create($year, $month, 1)->endOfMonth();
+        $nextMonth = $startOfMonth->copy()->addMonth();
 
         $query = Task::query()
-            ->with(['employees' => function ($query) {
-                $query->withPivot('proof_images', 'notes', 'proof_uploaded_at');
-            }])
-            ->where(function ($query) use ($startOfMonth, $endOfMonth) {
-                $query->whereBetween('start_date', [$startOfMonth, $endOfMonth])
-                    ->orWhereBetween('end_date', [$startOfMonth, $endOfMonth])
-                    ->orWhere(function ($q) use ($startOfMonth, $endOfMonth) {
-                        $q->where('start_date', '<=', $startOfMonth)
-                            ->where('end_date', '>=', $endOfMonth);
-                    });
-            });
+            ->where('start_date', '<', $nextMonth->toDateString())
+            ->where('end_date', '>=', $startOfMonth->toDateString());
 
         if ($constrain) {
             $constrain($query);
         }
 
-        return $query->get();
+        return $query;
+    }
+
+    /** Keep descriptions, proof images and notes out of the Livewire dashboard payload. */
+    public static function dashboardRows(int $year, int $month, ?callable $constrain = null, bool $includeEmployees = false): array
+    {
+        $query = self::monthQuery($year, $month, $constrain)
+            ->select(['id', 'title', 'start_date', 'end_date', 'status']);
+        if ($includeEmployees) {
+            $query->with('calendarEmployees');
+        }
+
+        return $query->get()->map(function (Task $task) use ($includeEmployees) {
+            $row = self::baseRow($task);
+            if ($includeEmployees) {
+                $row['employees'] = $task->calendarEmployees->pluck('name')->all();
+            }
+
+            return $row;
+        })->all();
+    }
+
+    private static function baseRow(Task $task): array
+    {
+        return [
+            'id' => $task->id,
+            'title' => $task->title,
+            'start' => $task->start_date->format('Y-m-d'),
+            'end' => $task->end_date->format('Y-m-d'),
+            'status' => $task->status,
+        ];
     }
 
     /**
@@ -49,12 +75,7 @@ class TaskCalendarLoader
     public static function toCalendarRows(Collection $tasks, array $extraKeys = []): array
     {
         return $tasks->map(function (Task $task) use ($extraKeys) {
-            $row = [
-                'id' => $task->id,
-                'title' => $task->title,
-                'start' => $task->start_date->format('Y-m-d'),
-                'end' => $task->end_date->format('Y-m-d'),
-                'status' => $task->status,
+            $row = self::baseRow($task) + [
                 'employees' => $task->employees->pluck('name')->toArray(),
                 'description' => $task->description,
             ];

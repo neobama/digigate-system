@@ -20,10 +20,8 @@ class UnassembledInvoicesWidget extends BaseWidget
             ->description('Daftar invoice yang sudah dibayar dan siap untuk dirakit')
             ->query(
                 Invoice::query()
-                    ->whereIn('status', ['paid', 'delivered'])
-                    ->whereIn('id', Invoice::idsWithAssemblySlotsRemaining())
+                    ->withAssemblySlots()
                     ->withCount('assemblies')
-                    ->orderBy('invoice_date', 'desc')
             )
             ->columns([
                 Tables\Columns\TextColumn::make('invoice_number')
@@ -59,7 +57,9 @@ class UnassembledInvoicesWidget extends BaseWidget
                     ]),
             ])
             ->defaultSort('invoice_date', 'desc')
-            ->paginated(false);
+            ->queryStringIdentifier('assemblyQueue')
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(10);
     }
 }
 

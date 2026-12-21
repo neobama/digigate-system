@@ -34,12 +34,15 @@ class StockSummaryWidget extends BaseWidget
                     ->weight('bold'),
                 Tables\Columns\TextColumn::make('available')
                     ->label('Tersedia (pcs)')
-                    ->sortable()
+                    ->sortable(query: fn (Builder $query, string $direction) => $query->orderBy('available', $direction)->orderBy('name'))
                     ->alignCenter()
                     ->color('success')
                     ->formatStateUsing(fn ($state) => $state . ' pcs'),
             ])
             ->defaultSort('name', 'asc')
-            ->paginated(false);
+            ->defaultKeySort(false)
+            ->queryStringIdentifier('stock')
+            ->paginated([10, 25, 50])
+            ->defaultPaginationPageOption(10);
     }
 }

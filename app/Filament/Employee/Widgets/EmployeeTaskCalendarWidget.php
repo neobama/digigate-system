@@ -36,15 +36,13 @@ class EmployeeTaskCalendarWidget extends Widget
         $employeeId = $employee->id;
         $isSupervisor = $employee->isSupervisor();
 
-        $tasks = TaskCalendarLoader::forMonth(
+        $this->tasks = TaskCalendarLoader::dashboardRows(
             (int) $this->currentYear,
             (int) $this->currentMonth,
             $isSupervisor
                 ? null
                 : fn ($query) => $query->whereHas('employees', fn ($q) => $q->where('employees.id', $employeeId)),
         );
-
-        $this->tasks = TaskCalendarLoader::toCalendarRows($tasks, ['proof_images', 'category']);
     }
 
     public function previousMonth(): void

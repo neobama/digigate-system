@@ -157,76 +157,52 @@ class DeviceTypeCatalog
     public static function assemblySnDetailFields(): array
     {
         $fields = [];
+        // Keep the BOM lookup local to this form. Serial availability is always read live.
+        $devices = [];
+        $deviceFor = static function (Forms\Get $get) use (&$devices): ?DeviceType {
+            $code = $get('../product_type');
+            if (blank($code)) {
+                return null;
+            }
+            if (! array_key_exists($code, $devices)) {
+                $devices[$code] = self::findByCode($code);
+            }
+
+            return $devices[$code];
+        };
 
         foreach (array_keys(self::SLOT_OPTIONS) as $slotKey) {
+            $slotFor = static fn (Forms\Get $get) => $deviceFor($get)?->components->firstWhere('slot_key', $slotKey);
+            $serials = static function (Forms\Get $get, string $search = '') use ($deviceFor, $slotKey): array {
+                $device = $deviceFor($get);
+                if (! $device) {
+                    return [];
+                }
+
+                $names = $device->is_active
+                    ? $device->components->where('slot_key', $slotKey)->pluck('component_name')->all()
+                    : self::componentNamesForSlot($slotKey, $device->code);
+
+                return Component::query()
+                    ->available()
+                    ->whereIn('name', $names)
+                    ->when($search !== '', fn ($query) => $query->where('sn', 'like', "%{$search}%"))
+                    ->orderBy('sn')
+                    ->limit(50)
+                    ->pluck('sn', 'sn')
+                    ->all();
+            };
+
             $fields[] = Forms\Components\Select::make($slotKey)
-                ->label(function (Forms\Get $get) use ($slotKey) {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return 'SN '.self::slotLabel($slotKey);
-                    }
-
-                    $slot = self::slotsForDeviceType((string) $type)->firstWhere('slot_key', $slotKey);
-
-                    return 'SN '.($slot?->displayLabel() ?? self::slotLabel($slotKey));
-                })
-                ->options(function (Forms\Get $get) use ($slotKey) {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return [];
-                    }
-
-                    $names = self::componentNamesForSlot($slotKey, (string) $type);
-                    if ($names === []) {
-                        return [];
-                    }
-
-                    return Component::query()
-                        ->whereIn('name', $names)
-                        ->where('status', 'available')
-                        ->orderBy('sn')
-                        ->pluck('sn', 'sn')
-                        ->all();
-                })
-                ->required(function (Forms\Get $get) use ($slotKey): bool {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return false;
-                    }
-
-                    $slot = self::slotsForDeviceType((string) $type)->firstWhere('slot_key', $slotKey);
-
-                    return $slot ? (bool) $slot->is_required : false;
-                })
-                ->nullable(function (Forms\Get $get) use ($slotKey): bool {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return true;
-                    }
-
-                    $slot = self::slotsForDeviceType((string) $type)->firstWhere('slot_key', $slotKey);
-
-                    return $slot ? ! $slot->is_required : true;
-                })
-                ->placeholder(function (Forms\Get $get) use ($slotKey) {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return null;
-                    }
-
-                    $slot = self::slotsForDeviceType((string) $type)->firstWhere('slot_key', $slotKey);
-
-                    return ($slot && ! $slot->is_required) ? 'Opsional' : null;
-                })
-                ->visible(function (Forms\Get $get) use ($slotKey): bool {
-                    $type = $get('../product_type');
-                    if (! filled($type)) {
-                        return false;
-                    }
-
-                    return self::slotsForDeviceType((string) $type)
-                        ->contains(fn (DeviceTypeComponent $slot) => $slot->slot_key === $slotKey);
-                });
+                ->label(fn (Forms\Get $get) => 'SN '.($slotFor($get)?->displayLabel() ?? self::slotLabel($slotKey)))
+                ->searchable()
+                ->options(fn (Forms\Get $get) => $serials($get))
+                ->getSearchResultsUsing($serials)
+                ->getOptionLabelUsing(fn ($value) => $value)
+                ->required(fn (Forms\Get $get) => (bool) $slotFor($get)?->is_required)
+                ->nullable(fn (Forms\Get $get) => ! $slotFor($get)?->is_required)
+                ->placeholder(fn (Forms\Get $get) => $slotFor($get)?->is_required === false ? 'Opsional' : null)
+                ->visible(fn (Forms\Get $get) => $slotFor($get) !== null);
         }
 
         return [

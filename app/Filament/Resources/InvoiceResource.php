@@ -108,6 +108,7 @@ class InvoiceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query) => $query->with('billingDocuments:id,related_invoice_id,name,file_name,category'))
             ->columns([
                 Tables\Columns\TextColumn::make('invoice_number')->searchable(),
                 Tables\Columns\TextColumn::make('client_name')->searchable(),
@@ -250,24 +251,15 @@ class InvoiceResource extends Resource
                     ->label('Set Delivered')
                     ->icon('heroicon-o-truck')
                     ->color('info')
-                    ->hidden(function (Invoice $record) {
-                        if ($record->status !== 'paid') {
-                            return true;
-                        }
-
-                        // Surat jalan harus ada dulu sebelum status Delivered
-                        return ! \App\Models\Document::where('related_invoice_id', $record->id)
-                            ->where('category', 'surat_jalan')
-                            ->exists();
-                    })
+                    ->visible(fn (Invoice $record) => $record->status === 'paid' && $record->billingDocument('surat_jalan') !== null)
                     ->requiresConfirmation()
                     ->modalHeading('Set Delivered')
                     ->modalDescription('Pastikan barang sudah dikirim. Status akan diubah ke Delivered (surat jalan sudah digenerate).')
                     ->action(function (Invoice $record) {
                         DB::transaction(function () use ($record) {
                             $invoice = Invoice::lockForUpdate()->findOrFail($record->id);
-                            if ($invoice->status !== 'paid' || ! $invoice->isFullyPaid()) {
-                                Notification::make()->danger()->title('Periksa kembali status pembayaran invoice.')->send();
+                            if ($invoice->status !== 'paid' || ! $invoice->isFullyPaid() || ! $invoice->billingDocument('surat_jalan')) {
+                                Notification::make()->danger()->title('Periksa kembali status pembayaran dan surat jalan.')->send();
 
                                 return;
                             }
@@ -281,203 +273,57 @@ class InvoiceResource extends Resource
                     ->color('warning')
                     ->url(fn (Invoice $record) => route('invoices.proforma.pdf', $record))
                     ->openUrlInNewTab()
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            if (! in_array($record->status, ['proforma', 'partially_paid'], true)) {
-                                return true;
-                            }
-                            // Hide if document already exists
-                            return \App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'invoice')
-                                ->where(function($query) use ($record) {
-                                    $query->where('name', 'like', "%Proforma%{$record->invoice_number}%")
-                                          ->orWhere('file_name', 'like', "proforma-{$record->invoice_number}.pdf");
-                                })
-                                ->exists();
-                        } catch (\Exception $e) {
-                            \Log::error('Error in generateProformaPdf hidden: ' . $e->getMessage());
-                            return false;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid'], true)
+                        && ! $record->billingDocument('proforma')),
                 Tables\Actions\Action::make('viewProformaDocument')
                     ->label('View Proforma Invoice')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Proforma Invoice #' . $record->invoice_number)
-                    ->modalContent(function (Invoice $record) {
-                        $document = \App\Models\Document::where('related_invoice_id', $record->id)
-                            ->where('category', 'invoice')
-                            ->where(function($query) use ($record) {
-                                $query->where('name', 'like', "%Proforma%{$record->invoice_number}%")
-                                      ->orWhere('file_name', 'like', "proforma-{$record->invoice_number}.pdf");
-                            })
-                            ->first();
-                        
-                        if ($document) {
-                            $disk = config('filesystems.default') === 's3' ? 's3_public' : 'public';
-                            return view('filament.documents.preview', [
-                                'document' => $document,
-                                'fileUrl' => \Illuminate\Support\Facades\Storage::disk($disk)->url($document->file_path),
-                            ]);
-                        }
-                        return view('filament.invoices.no-document', ['invoice' => $record]);
-                    })
+                    ->modalContent(fn (Invoice $record) => self::previewDocument($record, 'proforma'))
                     ->modalWidth('7xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            if (! in_array($record->status, ['proforma', 'partially_paid'], true)) {
-                                return true;
-                            }
-                            // Show only if document exists
-                            $exists = \App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'invoice')
-                                ->where(function($query) use ($record) {
-                                    $query->where('name', 'like', "%Proforma%{$record->invoice_number}%")
-                                          ->orWhere('file_name', 'like', "proforma-{$record->invoice_number}.pdf");
-                                })
-                                ->exists();
-                            return !$exists;
-                        } catch (\Exception $e) {
-                            \Log::error('Error in viewProformaDocument hidden: ' . $e->getMessage());
-                            return true;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['proforma', 'partially_paid'], true)
+                        && $record->billingDocument('proforma') !== null),
                 Tables\Actions\Action::make('generateInvoicePdf')
                     ->label('Generate Invoice')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('success')
                     ->url(fn (Invoice $record) => route('invoices.paid.pdf', $record))
                     ->openUrlInNewTab()
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            if (!in_array($record->status, ['paid', 'delivered'])) {
-                                return true;
-                            }
-                            // Hide if document already exists
-                            $exists = \App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'invoice')
-                                ->where(function($query) use ($record) {
-                                    $query->where(function($q) use ($record) {
-                                        $q->where('name', 'like', "%Invoice {$record->invoice_number}%")
-                                          ->where('name', 'not like', '%Proforma%');
-                                    })
-                                    ->orWhere('file_name', 'like', "invoice-{$record->invoice_number}.pdf");
-                                })
-                                ->exists();
-                            return $exists;
-                        } catch (\Exception $e) {
-                            \Log::error('Error in generateInvoicePdf hidden: ' . $e->getMessage());
-                            return false;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
+                        && ! $record->billingDocument('invoice')),
                 Tables\Actions\Action::make('viewInvoiceDocument')
                     ->label('View Invoice')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Invoice #' . $record->invoice_number)
-                    ->modalContent(function (Invoice $record) {
-                        $document = \App\Models\Document::where('related_invoice_id', $record->id)
-                            ->where('category', 'invoice')
-                            ->where(function($query) use ($record) {
-                                $query->where('name', 'like', "%Invoice {$record->invoice_number}%")
-                                      ->where('name', 'not like', '%Proforma%')
-                                      ->orWhere('file_name', 'like', "invoice-{$record->invoice_number}.pdf");
-                            })
-                            ->first();
-                        
-                        if ($document) {
-                            $disk = config('filesystems.default') === 's3' ? 's3_public' : 'public';
-                            return view('filament.documents.preview', [
-                                'document' => $document,
-                                'fileUrl' => \Illuminate\Support\Facades\Storage::disk($disk)->url($document->file_path),
-                            ]);
-                        }
-                        return view('filament.invoices.no-document', ['invoice' => $record]);
-                    })
+                    ->modalContent(fn (Invoice $record) => self::previewDocument($record, 'invoice'))
                     ->modalWidth('7xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            if (!in_array($record->status, ['paid', 'delivered'])) {
-                                return true;
-                            }
-                            // Show only if document exists
-                            $exists = \App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'invoice')
-                                ->where(function($query) use ($record) {
-                                    $query->where(function($q) use ($record) {
-                                        $q->where('name', 'like', "%Invoice {$record->invoice_number}%")
-                                          ->where('name', 'not like', '%Proforma%');
-                                    })
-                                    ->orWhere('file_name', 'like', "invoice-{$record->invoice_number}.pdf");
-                                })
-                                ->exists();
-                            return !$exists;
-                        } catch (\Exception $e) {
-                            \Log::error('Error in viewInvoiceDocument hidden: ' . $e->getMessage());
-                            return true;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
+                        && $record->billingDocument('invoice') !== null),
                 Tables\Actions\Action::make('generateSuratJalan')
                     ->label('Generate Surat Jalan')
                     ->icon('heroicon-o-document-arrow-down')
                     ->color('warning')
                     ->url(fn (Invoice $record) => route('invoices.surat-jalan.pdf', $record))
                     ->openUrlInNewTab()
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            // Surat jalan digenerate saat Paid (sebelum Delivered), status tidak berubah otomatis
-                            if (! in_array($record->status, ['paid', 'delivered'], true)) {
-                                return true;
-                            }
-
-                            return \App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'surat_jalan')
-                                ->exists();
-                        } catch (\Exception $e) {
-                            \Log::error('Error in generateSuratJalan hidden: ' . $e->getMessage());
-                            return false;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
+                        && ! $record->billingDocument('surat_jalan')),
                 Tables\Actions\Action::make('viewSuratJalan')
                     ->label('View Surat Jalan')
                     ->icon('heroicon-o-eye')
                     ->color('info')
                     ->modalHeading(fn (Invoice $record) => 'Surat Jalan - Invoice #' . $record->invoice_number)
-                    ->modalContent(function (Invoice $record) {
-                        $document = \App\Models\Document::where('related_invoice_id', $record->id)
-                            ->where('category', 'surat_jalan')
-                            ->first();
-                        
-                        if ($document) {
-                            $disk = config('filesystems.default') === 's3' ? 's3_public' : 'public';
-                            return view('filament.documents.preview', [
-                                'document' => $document,
-                                'fileUrl' => \Illuminate\Support\Facades\Storage::disk($disk)->url($document->file_path),
-                            ]);
-                        }
-                        return view('filament.invoices.no-document', ['invoice' => $record]);
-                    })
+                    ->modalContent(fn (Invoice $record) => self::previewDocument($record, 'surat_jalan'))
                     ->modalWidth('7xl')
                     ->modalSubmitAction(false)
                     ->modalCancelActionLabel('Tutup')
-                    ->hidden(function (Invoice $record) {
-                        try {
-                            if (! in_array($record->status, ['paid', 'delivered'], true)) {
-                                return true;
-                            }
-
-                            return !\App\Models\Document::where('related_invoice_id', $record->id)
-                                ->where('category', 'surat_jalan')
-                                ->exists();
-                        } catch (\Exception $e) {
-                            \Log::error('Error in viewSuratJalan hidden: ' . $e->getMessage());
-                            return true;
-                        }
-                    }),
+                    ->visible(fn (Invoice $record) => in_array($record->status, ['paid', 'delivered'], true)
+                        && $record->billingDocument('surat_jalan') !== null),
                 Tables\Actions\Action::make('uploadDocument')
                     ->label('Upload Dokumen')
                     ->icon('heroicon-o-paper-clip')
@@ -588,6 +434,21 @@ class InvoiceResource extends Resource
                             ->withFilename(fn () => 'invoices-' . now()->format('Y-m') . '-' . date('His')),
                     ]),
             ]);
+    }
+
+    private static function previewDocument(Invoice $invoice, string $type): \Illuminate\Contracts\View\View
+    {
+        $document = $invoice->billingDocument($type)?->fresh();
+        if (! $document) {
+            return view('filament.invoices.no-document', ['invoice' => $invoice]);
+        }
+
+        $disk = config('filesystems.default') === 's3' ? 's3_public' : 'public';
+
+        return view('filament.documents.preview', [
+            'document' => $document,
+            'fileUrl' => \Illuminate\Support\Facades\Storage::disk($disk)->url($document->file_path),
+        ]);
     }
 
     public static function getRelations(): array

@@ -34,6 +34,8 @@ class AttendanceWorkingHoursReport extends Page implements HasForms, HasTable
 
     public ?string $workDate = null;
 
+    private array $summaries = [];
+
     public function mount(): void
     {
         $this->workDate = now()->toDateString();
@@ -59,13 +61,23 @@ class AttendanceWorkingHoursReport extends Page implements HasForms, HasTable
             ]);
     }
 
+    private function reportDate(): Carbon
+    {
+        return Carbon::parse($this->workDate ?? now()->toDateString(), config('app.timezone'));
+    }
+
+    private function summary(Employee $record): array
+    {
+        // Private Livewire state lasts one request, never across corrections.
+        return $this->summaries[$this->workDate][$record->id] ??= app(AttendanceWorkingHoursService::class)
+            ->dailySummary($record, $this->reportDate(), $record->attendances);
+    }
+
     public function table(Table $table): Table
     {
-        $service = app(AttendanceWorkingHoursService::class);
-        $date = Carbon::parse($this->workDate ?? now()->toDateString(), config('app.timezone'));
-
         return $table
-            ->query(Employee::query()->where('is_active', true)->orderBy('name'))
+            ->query(fn () => app(AttendanceWorkingHoursService::class)->employeesForDate($this->reportDate())
+                ->select(['id', 'name'])->orderBy('name'))
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Karyawan')
@@ -73,27 +85,15 @@ class AttendanceWorkingHoursReport extends Page implements HasForms, HasTable
                     ->sortable(),
                 Tables\Columns\TextColumn::make('tap_in')
                     ->label('Tap In')
-                    ->state(function (Employee $record) use ($service, $date): string {
-                        $summary = $service->dailySummary($record, $date);
-
-                        return AttendanceWorkingHoursService::formatAttendanceTime($summary['tap_in']);
-                    }),
+                    ->state(fn (Employee $record) => AttendanceWorkingHoursService::formatAttendanceTime($this->summary($record)['tap_in'])),
                 Tables\Columns\TextColumn::make('tap_out')
                     ->label('Tap Out')
-                    ->state(function (Employee $record) use ($service, $date): string {
-                        $summary = $service->dailySummary($record, $date);
-
-                        return AttendanceWorkingHoursService::formatAttendanceTime($summary['tap_out']);
-                    }),
+                    ->state(fn (Employee $record) => AttendanceWorkingHoursService::formatAttendanceTime($this->summary($record)['tap_out'])),
                 Tables\Columns\TextColumn::make('working_hours')
                     ->label('Total Jam Kerja')
-                    ->state(function (Employee $record) use ($service, $date): string {
-                        $summary = $service->dailySummary($record, $date);
-
-                        return $summary['working_hours_label'];
-                    })
-                    ->description(function (Employee $record) use ($service, $date): ?string {
-                        $summary = $service->dailySummary($record, $date);
+                    ->state(fn (Employee $record) => $this->summary($record)['working_hours_label'])
+                    ->description(function (Employee $record): ?string {
+                        $summary = $this->summary($record);
 
                         if ($summary['is_complete'] && ! $summary['is_verified']) {
                             return 'Menunggu verifikasi admin';
@@ -109,8 +109,8 @@ class AttendanceWorkingHoursReport extends Page implements HasForms, HasTable
 
                         return null;
                     })
-                    ->color(function (Employee $record) use ($service, $date): string {
-                        $summary = $service->dailySummary($record, $date);
+                    ->color(function (Employee $record): string {
+                        $summary = $this->summary($record);
 
                         if ($summary['is_verified']) {
                             return 'success';

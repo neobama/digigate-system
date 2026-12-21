@@ -1,10 +1,11 @@
 <x-filament-panels::page>
     @php
-        $nextType = $this->nextAttendanceType;
-        $todayTapIn = $this->todayTapIn;
-        $todayTapOut = $this->todayTapOut;
+        $summary = $this->todaySummary;
+        $nextType = $summary['next_type'] ?? null;
+        $todayTapIn = $summary['tap_in'] ?? null;
+        $todayTapOut = $summary['tap_out'] ?? null;
         $workingHoursService = app(\App\Services\AttendanceWorkingHoursService::class);
-        $todayMinutes = $workingHoursService->calculateMinutes($todayTapIn, $todayTapOut);
+        $todayMinutes = $summary['working_minutes'] ?? null;
     @endphp
 
     <div class="space-y-8">

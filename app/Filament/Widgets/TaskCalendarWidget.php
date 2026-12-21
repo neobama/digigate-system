@@ -25,8 +25,11 @@ class TaskCalendarWidget extends Widget
 
     public function loadTasks(): void
     {
-        $tasks = TaskCalendarLoader::forMonth((int) $this->currentYear, (int) $this->currentMonth);
-        $this->tasks = TaskCalendarLoader::toCalendarRows($tasks);
+        $this->tasks = TaskCalendarLoader::dashboardRows(
+            (int) $this->currentYear,
+            (int) $this->currentMonth,
+            includeEmployees: true,
+        );
     }
 
     public function previousMonth(): void

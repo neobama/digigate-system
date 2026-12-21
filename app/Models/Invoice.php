@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -74,6 +75,38 @@ class Invoice extends Model
         return $this->hasOne(Income::class);
     }
 
+    public function billingDocuments(): HasMany
+    {
+        return $this->hasMany(Document::class, 'related_invoice_id')
+            ->whereIn('category', ['invoice', 'surat_jalan']);
+    }
+
+    public function billingDocument(string $type): ?Document
+    {
+        $number = strtolower($this->invoice_number);
+
+        return $this->billingDocuments->first(function (Document $document) use ($type, $number) {
+            if ($type === 'surat_jalan') {
+                return $document->category === 'surat_jalan';
+            }
+            if ($document->category !== 'invoice') {
+                return false;
+            }
+
+            // Older uploads have a descriptive name, generated PDFs a stable filename.
+            $name = strtolower($document->name);
+            $file = strtolower($document->file_name);
+
+            return match ($type) {
+                'proforma' => $file === "proforma-{$number}.pdf"
+                    || (str_contains($name, 'proforma') && str_contains(strstr($name, 'proforma'), $number)),
+                'invoice' => $file === "invoice-{$number}.pdf"
+                    || (str_contains($name, "invoice {$number}") && ! str_contains($name, 'proforma')),
+                default => false,
+            };
+        });
+    }
+
     public function remainingAmount(): float
     {
         return max(0, round((float) $this->total_amount - (float) $this->amount_paid, 2));
@@ -116,18 +149,29 @@ class Invoice extends Model
         return $this->remainingAssemblySlots() > 0;
     }
 
-    /**
-     * @return array<int, string>
-     */
-    public static function idsWithAssemblySlotsRemaining(): array
+    /** Filter before LIMIT, including the current invoice when editing an assembly. */
+    public function scopeWithAssemblySlots(Builder $query, ?string $currentInvoiceId = null): Builder
     {
-        return static::query()
+        // Mirror expectedAssemblyCount(): minimum one unit per line and per invoice.
+        $capacity = match ($query->getConnection()->getDriverName()) {
+            'sqlite' => <<<'SQL'
+                SELECT COALESCE(SUM(MAX(1, COALESCE(CAST(json_extract(item.value, '$.quantity') AS INTEGER), 1))), 1)
+                FROM json_each(invoices.items) AS item
+                SQL,
+            'mysql', 'mariadb' => <<<'SQL'
+                SELECT COALESCE(SUM(GREATEST(1, COALESCE(TRUNCATE(item.qty, 0), 1))), 1)
+                FROM JSON_TABLE(COALESCE(invoices.items, JSON_ARRAY()), '$[*]'
+                    COLUMNS(qty DECIMAL(30, 10) PATH '$.quantity' NULL ON EMPTY NULL ON ERROR)) AS item
+                SQL,
+        };
+
+        return $query
             ->whereIn('status', ['paid', 'delivered'])
-            ->withCount('assemblies')
-            ->orderByDesc('invoice_date')
-            ->get()
-            ->filter(fn (self $invoice) => $invoice->canCreateMoreAssemblies())
-            ->pluck('id')
-            ->all();
+            ->where(function (Builder $eligible) use ($capacity, $currentInvoiceId) {
+                $eligible->whereRaw("(SELECT COUNT(*) FROM assemblies WHERE assemblies.invoice_id = invoices.id) < ($capacity)");
+                if ($currentInvoiceId !== null) {
+                    $eligible->orWhere('invoices.id', $currentInvoiceId);
+                }
+            });
     }
 }

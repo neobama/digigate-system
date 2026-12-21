@@ -44,19 +44,18 @@ class RemindAttendanceCommand extends Command
         $sent = 0;
         $skipped = 0;
 
-        Employee::query()
-            ->where('is_active', true)
+        $attendance->employeesForDate($today)
             ->whereNotNull('telegram_chat_id')
             ->orderBy('name')
-            ->each(function (Employee $employee) use ($attendance, $telegram, $type, &$sent, &$skipped) {
-                if ($attendance->hasSubmittedToday($employee, $type)) {
+            ->each(function (Employee $employee) use ($telegram, $type, &$sent, &$skipped) {
+                if ($employee->attendances->contains('type', $type)) {
                     $skipped++;
 
                     return;
                 }
 
                 // Tap out hanya diingatkan jika sudah tap in.
-                if ($type === AttendanceType::TapOut && ! $attendance->hasSubmittedToday($employee, AttendanceType::TapIn)) {
+                if ($type === AttendanceType::TapOut && ! $employee->attendances->contains('type', AttendanceType::TapIn)) {
                     $skipped++;
 
                     return;

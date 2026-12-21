@@ -4,7 +4,6 @@ namespace App\Filament\Employee\Pages;
 
 use App\Enums\AttendanceType;
 use App\Models\Attendance;
-use App\Models\Employee;
 use App\Services\AttendanceLocationService;
 use App\Services\AttendancePhotoService;
 use App\Services\AttendanceWorkingHoursService;
@@ -65,46 +64,18 @@ class MyAttendance extends Page implements HasTable
 
     public function getTeamEmployeesProperty()
     {
-        if (! $this->isSupervisorViewer()) {
-            return collect();
-        }
-
-        return Employee::query()->where('is_active', true)->orderBy('name')->get();
+        return $this->teamDailySummaries->pluck('employee');
     }
 
-    public function getTodayTapInProperty(): ?Attendance
+    public function getTodaySummaryProperty(): ?array
     {
         $employee = auth()->user()?->employee;
-
         if (! $employee) {
             return null;
         }
 
-        return app(AttendanceWorkingHoursService::class)
-            ->findForDay($employee, now(), AttendanceType::TapIn);
-    }
-
-    public function getTodayTapOutProperty(): ?Attendance
-    {
-        $employee = auth()->user()?->employee;
-
-        if (! $employee) {
-            return null;
-        }
-
-        return app(AttendanceWorkingHoursService::class)
-            ->findForDay($employee, now(), AttendanceType::TapOut);
-    }
-
-    public function getNextAttendanceTypeProperty(): ?AttendanceType
-    {
-        $employee = auth()->user()?->employee;
-
-        if (! $employee) {
-            return null;
-        }
-
-        return app(AttendanceWorkingHoursService::class)->resolveNextType($employee);
+        return $this->teamDailySummaries->firstWhere('employee.id', $employee->id)
+            ?? app(AttendanceWorkingHoursService::class)->dailySummary($employee, now());
     }
 
     public function submitAttendance(): void

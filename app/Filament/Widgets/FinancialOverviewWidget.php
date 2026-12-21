@@ -9,26 +9,28 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class FinancialOverviewWidget extends BaseWidget
 {
+    protected static ?string $pollingInterval = '30s';
+
     protected function getStats(): array
     {
-        $now = now();
-        $month = $now->month;
-        $year = $now->year;
+        $month = now()->startOfMonth();
+        $start = $month->toDateString();
+        $end = $month->copy()->addMonth()->toDateString();
 
         $totals = Income::cashLedger()
-            ->whereMonth('income_date', $month)
-            ->whereYear('income_date', $year)
+            ->where('income_date', '>=', $start)
+            ->where('income_date', '<', $end)
             ->selectRaw('SUM(CASE WHEN invoice_id IS NOT NULL THEN amount ELSE 0 END) AS receipts')
             ->selectRaw('SUM(CASE WHEN invoice_id IS NULL THEN amount ELSE 0 END) AS manual')
-            ->first();
+            ->toBase()->first();
 
         $invoiceIncome = $totals->receipts ?? 0;
         $manualIncome = $totals->manual ?? 0;
         $totalIncome = $invoiceIncome + $manualIncome;
 
         // Pengeluaran: single source = expenses
-        $totalExpense = Expense::whereMonth('expense_date', $month)
-            ->whereYear('expense_date', $year)
+        $totalExpense = Expense::where('expense_date', '>=', $start)
+            ->where('expense_date', '<', $end)
             ->sum('amount');
 
         $profit = $totalIncome - $totalExpense;

@@ -43,6 +43,13 @@ class Task extends Model
             ->withTimestamps();
     }
 
+    /** Dashboard tooltips only need names, not submissions or employee profiles. */
+    public function calendarEmployees(): BelongsToMany
+    {
+        return $this->belongsToMany(Employee::class, 'task_employee')
+            ->select(['employees.id', 'employees.name']);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
