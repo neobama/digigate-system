@@ -54,6 +54,7 @@
                         <b>{{ array_sum(array_column($approvals, 1)) }}</b>
                         <x-filament::icon icon="heroicon-m-chevron-down" />
                     </summary>
+                    <a href="{{ \App\Filament\Pages\ApprovalCenter::getUrl() }}" class="dg-subrow"><b>Buka pusat persetujuan</b></a>
                     @foreach ($approvals as [$label, $count, $url])
                         <a href="{{ $url }}" class="dg-subrow">{{ $label }}<b>{{ $count }}</b></a>
                     @endforeach

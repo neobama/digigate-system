@@ -197,6 +197,41 @@
     .dg-order :is(td, th):not(:first-child) { white-space: nowrap; }
 }
 
+/* Approval center */
+.dg-approvals-page { display: grid; gap: 1rem; color: var(--dg-text); }
+.dg-approval-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.dg-approval-filters button { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .85rem; border: 1px solid var(--dg-edge); border-radius: 999px; background: var(--dg-panel); color: var(--dg-text); font-size: .85rem; font-weight: 550; }
+.dg-approval-filters button b { min-width: 1.35rem; padding: 0 .35rem; border-radius: 999px; background: var(--dg-bg); color: var(--dg-ink); text-align: center; font-variant-numeric: tabular-nums; }
+.dg-approval-filters button.is-active { border-color: var(--dg-link); background: var(--dg-tint); color: var(--dg-link); }
+.dg-approval-filters button:focus-visible { outline: 2px solid var(--dg-link); outline-offset: 2px; }
+.dg-approval-intro { margin: 0; color: var(--dg-muted); font-size: .85rem; }
+.dg-approval-list { display: grid; gap: .75rem; }
+.dg-approval-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1rem 1.15rem; border: 1px solid var(--dg-edge); border-radius: .85rem; background: var(--dg-panel); }
+.dg-approval-main { min-width: 0; display: grid; gap: .3rem; overflow-wrap: anywhere; }
+.dg-approval-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; color: var(--dg-muted); font-size: .78rem; }
+.dg-approval-wait { display: inline-flex; align-items: center; gap: .25rem; }
+.dg-approval-wait svg, .dg-approval-files svg, .dg-approval-empty svg { width: 1rem; height: 1rem; }
+.dg-approval-wait.is-overdue { color: var(--dg-orange); font-weight: 600; }
+.dark .dg-approval-wait.is-overdue { color: #ffb676; }
+.dg-approval-card h2 { margin: .15rem 0 0; color: var(--dg-ink); font-size: 1rem; font-weight: 650; }
+.dg-approval-title { margin: 0; color: var(--dg-ink); font-size: .9rem; }
+.dg-approval-detail { margin: 0; color: var(--dg-muted); font-size: .82rem; white-space: pre-line; }
+.dg-approval-files { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .25rem; font-size: .82rem; }
+.dg-approval-files a { display: inline-flex; align-items: center; gap: .25rem; }
+.dg-approval-side { display: grid; justify-items: end; gap: .75rem; flex: none; }
+.dg-approval-amount { color: var(--dg-ink); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.dg-approval-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.dg-approval-empty { display: grid; justify-items: center; gap: .35rem; padding: 2.5rem 1rem; border: 1px dashed var(--dg-edge); border-radius: .85rem; background: var(--dg-panel); text-align: center; }
+.dg-approval-empty svg { width: 2rem; height: 2rem; color: #04776b; }
+.dg-approval-empty h2 { margin: 0; color: var(--dg-ink); font-size: 1rem; }
+.dg-approval-empty p { margin: 0; color: var(--dg-muted); font-size: .85rem; }
+@media (max-width: 640px) {
+    .dg-approval-card { flex-direction: column; }
+    .dg-approval-side { width: 100%; justify-items: stretch; }
+    .dg-approval-actions { justify-content: stretch; }
+    .dg-approval-actions > * { flex: 1 1 0; }
+}
+
 /* Monthly bars, with keyboard-accessible amounts. */
 .dg-flow { display: flex; flex-direction: column; }
 .dg-range { font-size: .77rem; min-height: 2.15rem; padding: .35rem 1.9rem .35rem .7rem; cursor: pointer; }

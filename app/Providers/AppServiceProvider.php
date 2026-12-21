@@ -96,6 +96,13 @@ class AppServiceProvider extends ServiceProvider
                 ->dailyAt('21:00')
                 ->timezone($tz)
                 ->withoutOverlapping();
+
+            // Pengingat pengajuan yang menunggu persetujuan lebih dari 24 jam.
+            $schedule->command('approvals:remind')
+                ->weekdays()
+                ->dailyAt('09:00')
+                ->timezone($tz)
+                ->withoutOverlapping();
         });
     }
 }
