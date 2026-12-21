@@ -190,6 +190,8 @@ class ApprovalCenterTest extends TestCase
     public function test_daily_reminder_lists_requests_waiting_over_a_day_once_per_recipient(): void
     {
         $this->seedRequests();
+        auth()->logout();
+        Filament::setCurrentPanel(null);
         config(['services.telegram.bot_token' => 'test-token', 'services.telegram.admin_chat_ids' => '100']);
         $messages = [];
         $telegram = $this->mock(TelegramService::class, function ($mock) use (&$messages) {

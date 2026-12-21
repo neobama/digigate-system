@@ -31,7 +31,7 @@ class RemindPendingApprovalsCommand extends Command
 
         $cutoff = now()->subHours($hours);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
-        $adminRows = $approvals->pending()->filter(fn (array $row) => $row['created_at']->lte($cutoff))->values();
+        $adminRows = $approvals->pendingForAdminReminder()->filter(fn (array $row) => $row['created_at']->lte($cutoff))->values();
 
         $sent = 0;
         if ($adminRows->isNotEmpty()) {

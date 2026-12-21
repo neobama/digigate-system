@@ -100,6 +100,30 @@ final class ApprovalCenter
         return $rows->sortBy('created_at')->values();
     }
 
+    /**
+     * Pending requests for scheduled reminders. Console commands have no signed-in user,
+     * so this list follows the admin scope without checking panel access.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function pendingForAdminReminder(): Collection
+    {
+        $rows = collect();
+        foreach (array_keys(self::TYPES) as $kind) {
+            $query = match ($kind) {
+                'cashbon' => Cashbon::query()->where('is_term_loan', false),
+                'reimbursement' => Reimbursement::query(),
+                'budget' => BudgetRequest::query(),
+                'leave' => LeaveRequest::query(),
+            };
+            foreach ($query->where('status', 'pending')->with('employee:id,name')->orderBy('created_at')->get() as $record) {
+                $rows->push($this->present($kind, $record));
+            }
+        }
+
+        return $rows->sortBy('created_at')->values();
+    }
+
     /** @return array<string, int> */
     public function counts(?User $user = null): array
     {
