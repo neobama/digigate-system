@@ -13,7 +13,7 @@ class AssemblyInvoiceValidator
             ->withCount('assemblies')
             ->findOrFail($invoiceId);
 
-        if (! in_array($invoice->status, ['paid', 'delivered'], true)) {
+        if (! in_array($invoice->status, Invoice::ASSEMBLY_STATUSES, true)) {
             throw ValidationException::withMessages([
                 'invoice_id' => 'Invoice harus berstatus Paid atau Delivered sebelum dirakit.',
             ]);
@@ -30,7 +30,9 @@ class AssemblyInvoiceValidator
 
         if ($remaining <= 0) {
             throw ValidationException::withMessages([
-                'invoice_id' => 'Invoice ini sudah selesai dirakit. Kuota perangkat: '.$invoice->expectedAssemblyCount().'.',
+                'invoice_id' => $invoice->assembly_completed_manually
+                    ? 'Invoice ini sudah ditandai selesai. Minta admin membatalkan penanda sebelum menambah perakitan.'
+                    : 'Invoice ini sudah selesai dirakit. Kuota perangkat: '.$invoice->expectedAssemblyCount().'.',
             ]);
         }
 

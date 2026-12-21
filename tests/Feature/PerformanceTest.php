@@ -40,6 +40,7 @@ class PerformanceTest extends TestCase
             is_within_radius INTEGER, change_request_note TEXT, proposed_recorded_at TEXT)');
         DB::statement('CREATE TABLE invoices (id TEXT PRIMARY KEY, invoice_number TEXT, client_name TEXT, po_number TEXT,
             total_amount NUMERIC, amount_paid NUMERIC, items TEXT, status TEXT, invoice_date TEXT)');
+        (require database_path('migrations/2026_12_21_234100_add_assembly_completed_manually_to_invoices.php'))->up();
         DB::statement('CREATE TABLE assemblies (id TEXT PRIMARY KEY, invoice_id TEXT)');
         DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT)');
         (require database_path('migrations/2025_12_25_000003_create_documents_table.php'))->up();

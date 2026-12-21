@@ -11,10 +11,12 @@ use App\Filament\Resources\InvoiceResource\Pages\ListInvoices;
 use App\Models\Assembly;
 use App\Models\Invoice;
 use App\Models\User;
+use App\Services\AssemblyInvoiceValidator;
 use App\Support\DonoApplicationCatalog;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -28,7 +30,9 @@ class AssemblyAccessTest extends TestCase
         DB::statement('CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT, email TEXT)');
         DB::statement('CREATE TABLE employees (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, role TEXT, is_active INTEGER)');
         DB::statement('CREATE TABLE invoices (id TEXT PRIMARY KEY, invoice_number TEXT, client_name TEXT, po_number TEXT,
-            invoice_date TEXT, status TEXT, total_amount NUMERIC, amount_paid NUMERIC, items TEXT)');
+            invoice_date TEXT, status TEXT, total_amount NUMERIC, amount_paid NUMERIC, items TEXT, updated_at TEXT)');
+        (require database_path('migrations/2026_12_21_234100_add_assembly_completed_manually_to_invoices.php'))->up();
+        (require database_path('migrations/2026_02_24_164404_create_activity_logs_table.php'))->up();
         DB::statement('CREATE TABLE assemblies (id TEXT PRIMARY KEY, invoice_id TEXT, serial_number TEXT, product_type TEXT,
             sn_details TEXT, assembly_date TEXT)');
         DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT)');
@@ -129,6 +133,8 @@ class AssemblyAccessTest extends TestCase
         $this->invoice('INV-FINANCE');
         $this->assertTrue(auth()->user()->can('manage-invoices'));
         $this->get(FinanceInvoices::getUrl())->assertOk()->assertSee('INV-FINANCE')->assertSee('9.876.543');
+        Livewire::test(FinanceInvoices\Pages\ListInvoices::class)
+            ->assertTableActionDoesNotExist('markAsAssembled')->assertTableActionDoesNotExist('undoAssemblyOverride');
         Livewire::withoutLazyLoading()->test(UnassembledInvoicesWidget::class)
             ->assertSee('PO-INTERNAL')->assertSee('9.876.543');
     }
@@ -150,5 +156,68 @@ class AssemblyAccessTest extends TestCase
             ->filterTable('has_assembly', '0')
             ->assertSee('INV-NONE')->assertSee('INV-SHIPPED')->assertDontSee('INV-PART')->assertDontSee('INV-FULL')
             ->assertDontSee('INV-DP')->assertDontSee('INV-DRAFT')->assertDontSee('INV-VOID');
+    }
+
+    public function test_admin_can_mark_complete_without_creating_assemblies_or_changing_stock_and_undo_it(): void
+    {
+        $invoice = $this->invoice('INV-MANUAL');
+        DB::table('components')->insert(['id' => 'cpu', 'name' => 'CPU', 'sn' => 'S-1', 'status' => 'available']);
+        $list = Livewire::test(ListInvoices::class)
+            ->assertTableActionVisible('markAsAssembled', $invoice)
+            ->assertTableActionHidden('undoAssemblyOverride', $invoice)
+            ->callTableAction('markAsAssembled', $invoice)
+            ->assertHasNoTableActionErrors()
+            ->assertTableColumnFormattedStateSet('assembly_progress', 'Sudah', $invoice->fresh());
+
+        $invoice->refresh();
+        $this->assertTrue($invoice->assembly_completed_manually);
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('9876543.00', $invoice->amount_paid);
+        $this->assertSame(0, $invoice->assemblyCount());
+        $this->assertSame(0, $invoice->remainingAssemblySlots());
+        $this->assertDatabaseCount('assemblies', 0);
+        $this->assertDatabaseHas('components', ['sn' => 'S-1', 'status' => 'available']);
+        $this->assertDatabaseHas('activity_logs', ['user_id' => 'u', 'model_id' => $invoice->id, 'action' => 'update']);
+        $list->filterTable('has_assembly', true)->assertSee('INV-MANUAL')
+            ->filterTable('has_assembly', '0')->assertDontSee('INV-MANUAL')
+            ->resetTableFilters()->filterTable('ready_for_assembly')->assertDontSee('INV-MANUAL');
+        Livewire::withoutLazyLoading()->test(UnassembledInvoicesWidget::class)->assertDontSee('INV-MANUAL');
+
+        Livewire::test(ListInvoices::class)
+            ->assertTableActionHidden('markAsAssembled', $invoice)
+            ->callTableAction('undoAssemblyOverride', $invoice)
+            ->assertSee('Belum · 0/3');
+        $this->assertFalse($invoice->refresh()->assembly_completed_manually);
+        $this->assertSame(3, AssemblyInvoiceValidator::ensureCanCreateAssembly($invoice->id)->remainingAssemblySlots());
+        $this->assertTrue(Invoice::withAssemblySlots()->whereKey($invoice)->exists());
+        $this->assertDatabaseCount('activity_logs', 2);
+    }
+
+    public function test_override_preserves_partial_assembly_and_allows_editing_it_but_not_adding_new_units(): void
+    {
+        $invoice = $this->invoice('INV-DEL', 'delivered', 1);
+        $assembly = Assembly::firstOrFail();
+        Livewire::test(ListInvoices::class)->callTableAction('markAsAssembled', $invoice);
+        $this->assertSame(1, $invoice->refresh()->assemblyCount());
+        $this->assertFalse(Invoice::withAssemblySlots()->whereKey($invoice)->exists());
+        $this->assertTrue(Invoice::withAssemblySlots($invoice->id)->whereKey($invoice)->exists());
+        $this->assertTrue(AssemblyInvoiceValidator::ensureCanCreateAssembly($invoice->id, $assembly->id)->is($invoice));
+        $this->expectException(ValidationException::class);
+        AssemblyInvoiceValidator::ensureCanCreateAssembly($invoice->id);
+    }
+
+    public function test_override_is_unavailable_for_unpaid_cancelled_or_already_complete_invoices(): void
+    {
+        $records = [
+            $this->invoice('INV-PRO', 'proforma'),
+            $this->invoice('INV-DP', 'partially_paid'),
+            $this->invoice('INV-VOID', 'cancelled'),
+            $this->invoice('INV-FULL', 'paid', 3),
+        ];
+        $list = Livewire::test(ListInvoices::class);
+        foreach ($records as $record) {
+            $list->assertTableActionHidden('markAsAssembled', $record)
+                ->assertTableActionHidden('undoAssemblyOverride', $record);
+        }
     }
 }

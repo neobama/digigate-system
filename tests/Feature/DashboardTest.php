@@ -25,6 +25,7 @@ class DashboardTest extends TestCase
         DB::statement('CREATE TABLE employees (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, role TEXT, is_active INTEGER)');
         DB::statement('CREATE TABLE invoices (id TEXT PRIMARY KEY, invoice_number TEXT, amount_paid NUMERIC, total_amount NUMERIC,
             invoice_date TEXT, status TEXT, items TEXT, client_name TEXT)');
+        (require database_path('migrations/2026_12_21_234100_add_assembly_completed_manually_to_invoices.php'))->up();
         DB::statement('CREATE TABLE assemblies (invoice_id TEXT)');
         DB::statement('CREATE TABLE incomes (id TEXT, invoice_id TEXT, description TEXT, amount NUMERIC, income_date TEXT)');
         DB::statement('CREATE TABLE invoice_payments (id TEXT, invoice_id TEXT, paid_at TEXT, amount NUMERIC)');
@@ -126,6 +127,8 @@ class DashboardTest extends TestCase
             ->test(ListInvoices::class)->assertSee('INV-002')->assertDontSee('INV-001')->assertDontSee('INV-003');
         Livewire::withQueryParams(['tableFilters' => ['unpaid' => ['isActive' => '1']]])
             ->test(ListInvoices::class)->assertSee('INV-001')->assertDontSee('INV-002')->assertDontSee('INV-003');
+        DB::table('invoices')->where('id', 'b')->update(['assembly_completed_manually' => true]);
+        $this->assertSame(0, app(BusinessOverview::class)->snapshot(now())['counts']->assembly);
     }
 
     public function test_empty_business_has_no_fictitious_transactions(): void

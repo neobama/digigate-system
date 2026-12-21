@@ -36,6 +36,7 @@ class Invoice extends Model
         'amount_paid' => 'decimal:2',
         'invoice_date' => 'date',
         'paid_date' => 'date',
+        'assembly_completed_manually' => 'boolean',
     ];
 
     protected static function booted()
@@ -149,6 +150,10 @@ class Invoice extends Model
 
     public function remainingAssemblySlots(): int
     {
+        if ($this->assembly_completed_manually) {
+            return 0;
+        }
+
         return max(0, $this->expectedAssemblyCount() - $this->assemblyCount());
     }
 
@@ -176,7 +181,8 @@ class Invoice extends Model
         return $query
             ->whereIn('status', self::ASSEMBLY_STATUSES)
             ->where(function (Builder $eligible) use ($capacity, $currentInvoiceId) {
-                $eligible->whereRaw("(SELECT COUNT(*) FROM assemblies WHERE assemblies.invoice_id = invoices.id) < ($capacity)");
+                $eligible->where('invoices.assembly_completed_manually', false)
+                    ->whereRaw("(SELECT COUNT(*) FROM assemblies WHERE assemblies.invoice_id = invoices.id) < ($capacity)");
                 if ($currentInvoiceId !== null) {
                     $eligible->orWhere('invoices.id', $currentInvoiceId);
                 }

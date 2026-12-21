@@ -5,7 +5,9 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\InvoiceResource\Pages;
 use App\Filament\Resources\InvoiceResource\RelationManagers;
 use App\Models\Invoice;
+use App\Services\ActivityLogService;
 use App\Services\InvoicePaymentService;
+use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -143,13 +145,16 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->state(fn (Invoice $record) => match (true) {
                         ! in_array($record->status, Invoice::ASSEMBLY_STATUSES, true) => null,
+                        $record->assembly_completed_manually => 'Sudah',
                         $record->assemblyCount() === 0 => 'Belum',
                         $record->canCreateMoreAssemblies() => 'Sebagian',
                         default => 'Lengkap',
                     })
-                    ->formatStateUsing(fn (string $state, Invoice $record) => "{$state} · {$record->assemblyCount()}/{$record->expectedAssemblyCount()}")
+                    ->formatStateUsing(fn (string $state, Invoice $record) => $record->assembly_completed_manually
+                        ? $state
+                        : "{$state} · {$record->assemblyCount()}/{$record->expectedAssemblyCount()}")
                     ->color(fn (string $state) => match ($state) {
-                        'Lengkap' => 'success',
+                        'Lengkap', 'Sudah' => 'success',
                         'Sebagian' => 'info',
                         default => 'warning',
                     }),
@@ -171,8 +176,10 @@ class InvoiceResource extends Resource
                     ->trueLabel('Sudah ada perakitan')
                     ->falseLabel('Belum ada perakitan')
                     ->queries(
-                        true: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)->has('assemblies'),
-                        false: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)->doesntHave('assemblies'),
+                        true: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)
+                            ->where(fn (Builder $progress) => $progress->where('assembly_completed_manually', true)->orHas('assemblies')),
+                        false: fn (Builder $query) => $query->whereIn('status', Invoice::ASSEMBLY_STATUSES)
+                            ->where('assembly_completed_manually', false)->doesntHave('assemblies'),
                     ),
                 Tables\Filters\Filter::make('invoice_date')
                     ->form([
@@ -210,6 +217,7 @@ class InvoiceResource extends Resource
             ->defaultSort('invoice_date', 'desc')
             ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\EditAction::make(),
+                ...($showAssembly ? [self::assemblyOverrideAction(true), self::assemblyOverrideAction(false)] : []),
                 Tables\Actions\Action::make('recordPayment')
                     ->label('Catat pembayaran')
                     ->icon('heroicon-o-banknotes')
@@ -466,6 +474,55 @@ class InvoiceResource extends Resource
                             ->withFilename(fn () => 'invoices-' . now()->format('Y-m') . '-' . date('His')),
                     ]),
             ]);
+    }
+
+    private static function assemblyOverrideAction(bool $complete): Tables\Actions\Action
+    {
+        $label = $complete ? 'Tandai sudah dirakit' : 'Batalkan tanda sudah dirakit';
+        $canChange = static fn (Invoice $record): bool => in_array($record->status, Invoice::ASSEMBLY_STATUSES, true)
+            && ($complete ? $record->canCreateMoreAssemblies() : $record->assembly_completed_manually);
+
+        return Tables\Actions\Action::make($complete ? 'markAsAssembled' : 'undoAssemblyOverride')
+            ->label($label)
+            ->icon($complete ? 'heroicon-o-check-badge' : 'heroicon-o-arrow-uturn-left')
+            ->color($complete ? 'success' : 'warning')
+            ->visible($canChange)
+            ->requiresConfirmation()
+            ->modalHeading(fn (Invoice $record) => $label.' · '.$record->invoice_number)
+            ->modalDescription($complete
+                ? 'Invoice keluar dari daftar Siap dirakit tanpa membuat data perakitan, nomor seri, atau mengubah stok.'
+                : 'Status akan kembali mengikuti jumlah perangkat yang tercatat di Perakitan.')
+            ->modalSubmitActionLabel($label)
+            ->action(function (Invoice $record) use ($complete, $canChange) {
+                abort_unless(auth()->user()?->canAccessPanel(Filament::getPanel('admin')), 403);
+
+                $changed = DB::transaction(function () use ($record, $complete, $canChange) {
+                    $invoice = Invoice::withCount('assemblies')->lockForUpdate()->findOrFail($record->id);
+                    if (! $canChange($invoice)) {
+                        return false;
+                    }
+
+                    // Skip payment and income hooks: this only changes the assembly indicator.
+                    $invoice->assembly_completed_manually = $complete;
+                    $invoice->saveQuietly();
+                    ActivityLogService::logUpdate(
+                        $invoice,
+                        ['assembly_completed_manually' => ! $complete],
+                        ['assembly_completed_manually' => $complete],
+                        'status perakitan invoice '.$invoice->invoice_number,
+                    );
+
+                    return true;
+                });
+
+                if (! $changed) {
+                    Notification::make()->warning()->title('Status invoice sudah berubah. Periksa kembali perakitan.')->send();
+
+                    return;
+                }
+
+                Notification::make()->success()->title($complete ? 'Invoice ditandai sudah dirakit' : 'Status perakitan dipulihkan')->send();
+            });
     }
 
     private static function previewDocument(Invoice $invoice, string $type): \Illuminate\Contracts\View\View
