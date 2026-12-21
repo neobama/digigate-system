@@ -2,6 +2,7 @@
 
 namespace App\Filament\Employee\Pages;
 
+use App\Filament\Support\ComponentListTable;
 use App\Models\Component;
 use App\Services\DeviceTypeCatalog;
 use App\Services\GeminiService;
@@ -10,7 +11,6 @@ use Filament\Pages\Page;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Notifications\Notification;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -26,11 +26,11 @@ class MyComponent extends Page implements Tables\Contracts\HasTable
 
     public function table(Table $table): Table
     {
-        return $table
+        return ComponentListTable::configure($table)
             ->query(Component::query())
             ->columns([
                 Tables\Columns\TextColumn::make('name')
-                    ->label('Tipe Komponen')
+                    ->label('Tipe komponen')
                     ->searchable()
                     ->sortable()
                     ->weight('bold'),
@@ -71,19 +71,6 @@ class MyComponent extends Page implements Tables\Contracts\HasTable
                     ->dateTime('d/m/Y H:i')
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
-            ])
-            ->filters([
-                Tables\Filters\SelectFilter::make('status')
-                    ->label('Status')
-                    ->options([
-                        'available' => 'Tersedia',
-                        'used' => 'Terpakai',
-                        'warranty_claim' => 'Rusak (legacy)',
-                                        'damaged' => 'Rusak',
-                    ]),
-                Tables\Filters\SelectFilter::make('name')
-                    ->label('Tipe Komponen')
-                    ->options(fn () => DeviceTypeCatalog::componentNameOptions()),
             ])
             ->headerActions([
                 Tables\Actions\Action::make('bulkAdd')
@@ -414,22 +401,7 @@ class MyComponent extends Page implements Tables\Contracts\HasTable
                             ->title('Komponen berhasil diupdate')
                             ->body('Data komponen telah diperbarui.')
                     ),
-            ])
-            ->defaultSort('purchase_date', 'desc');
-    }
-
-    protected function applySortingToTableQuery(Builder $query): Builder
-    {
-        // Selalu prioritaskan stok tersedia di atas.
-        $query->orderByRaw("CASE WHEN status = 'available' THEN 0 ELSE 1 END");
-
-        if (filled($this->getTableSortColumn())) {
-            return parent::applySortingToTableQuery($query);
-        }
-
-        return $query
-            ->orderByDesc('purchase_date')
-            ->orderByDesc('created_at');
+            ]);
     }
 }
 

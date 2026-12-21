@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ComponentResource\Pages;
+use App\Filament\Support\ComponentListTable;
 use App\Models\Component;
 use App\Services\DeviceTypeCatalog;
 use Filament\Forms;
@@ -64,9 +65,9 @@ class ComponentResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return ComponentListTable::configure($table)
         ->columns([
-            Tables\Columns\TextColumn::make('name')->searchable()->sortable(),
+            Tables\Columns\TextColumn::make('name')->label('Tipe komponen')->searchable()->sortable(),
             Tables\Columns\TextColumn::make('sn')->label('Serial Number')->searchable()->sortable(),
             Tables\Columns\TextColumn::make('supplier')->searchable()->sortable(),
             Tables\Columns\TextColumn::make('invoice_number')
@@ -93,19 +94,6 @@ class ComponentResource extends Resource
                 })
                 ->sortable(),
         ])
-        ->filters([
-            Tables\Filters\SelectFilter::make('status')
-                ->options([
-                    'available' => 'Tersedia',
-                    'used' => 'Terpakai',
-                    'damaged' => 'Rusak',
-                    'warranty_claim' => 'Rusak (legacy)',
-                ]),
-            Tables\Filters\SelectFilter::make('name')
-                ->label('Tipe Komponen')
-                ->options(fn () => DeviceTypeCatalog::componentNameOptions()),
-        ])
-        ->defaultSort('purchase_date', 'desc')
         ->headerActions([
             // Tambahkan tombol export di sini (memerlukan pxlrbt/filament-excel)
             \pxlrbt\FilamentExcel\Actions\Tables\ExportAction::make()

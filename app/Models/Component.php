@@ -18,11 +18,15 @@ class Component extends Model
         return $query->where('status', 'available');
     }
 
+    public function scopeAvailableFirst(Builder $query): Builder
+    {
+        return $query->orderByRaw("CASE WHEN status = 'available' THEN 0 ELSE 1 END");
+    }
+
     /** Default list: tersedia dulu, lalu tanggal pembelian terbaru. */
     public function scopeOrderedForList(Builder $query): Builder
     {
-        return $query
-            ->orderByRaw("CASE WHEN status = 'available' THEN 0 ELSE 1 END")
+        return $query->availableFirst()
             ->orderByDesc('purchase_date')
             ->orderByDesc('created_at');
     }

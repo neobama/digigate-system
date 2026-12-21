@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Enums\EmployeeRole;
 use App\Filament\Employee\Pages\MyAssembly;
+use App\Filament\Employee\Pages\MyComponent;
 use App\Filament\Employee\Pages\TechnicalInvoices;
 use App\Filament\Employee\Resources\InvoiceResource as FinanceInvoices;
 use App\Filament\Employee\Widgets\UnassembledInvoicesWidget;
+use App\Filament\Resources\ComponentResource\Pages\ListComponents;
 use App\Filament\Resources\InvoiceResource\Pages\ListInvoices;
 use App\Models\Assembly;
 use App\Models\Invoice;
@@ -14,6 +16,7 @@ use App\Models\User;
 use App\Services\AssemblyInvoiceValidator;
 use App\Support\DonoApplicationCatalog;
 use Filament\Facades\Filament;
+use Filament\Tables\Enums\FiltersLayout;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -35,8 +38,11 @@ class AssemblyAccessTest extends TestCase
         (require database_path('migrations/2026_02_24_164404_create_activity_logs_table.php'))->up();
         DB::statement('CREATE TABLE assemblies (id TEXT PRIMARY KEY, invoice_id TEXT, serial_number TEXT, product_type TEXT,
             sn_details TEXT, assembly_date TEXT, created_at TEXT, updated_at TEXT)');
-        DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT, updated_at TEXT)');
+        DB::statement('CREATE TABLE components (id TEXT PRIMARY KEY, name TEXT, sn TEXT, status TEXT, supplier TEXT,
+            invoice_number TEXT, purchase_date TEXT, created_at TEXT, updated_at TEXT)');
         DB::statement('CREATE TABLE device_types (id TEXT PRIMARY KEY, code TEXT, name TEXT, is_active INTEGER, sort_order INTEGER)');
+        DB::statement('CREATE TABLE device_type_components (id TEXT PRIMARY KEY, device_type_id TEXT, slot_key TEXT,
+            component_name TEXT, is_required INTEGER, sort_order INTEGER)');
         (require database_path('migrations/2025_12_25_000003_create_documents_table.php'))->up();
         DB::table('users')->insert(['id' => 'u', 'name' => 'Dani', 'email' => 'dani@example.test']);
         $this->actingAs(User::firstOrFail());
@@ -72,12 +78,41 @@ class AssemblyAccessTest extends TestCase
         return Invoice::findOrFail($id);
     }
 
+    public function test_both_component_lists_keep_available_stock_first_when_filtering_and_sorting(): void
+    {
+        DB::table('components')->insert([
+            ['id' => 'a', 'name' => 'SSD', 'sn' => 'SN-A', 'status' => 'used', 'purchase_date' => '2026-12-05'],
+            ['id' => 'b', 'name' => 'SSD', 'sn' => 'SN-B', 'status' => 'available', 'purchase_date' => '2026-12-01'],
+            ['id' => 'c', 'name' => 'SSD', 'sn' => 'SN-C', 'status' => 'available', 'purchase_date' => '2026-12-02'],
+            ['id' => 'd', 'name' => 'SSD', 'sn' => 'SN-D', 'status' => 'damaged', 'purchase_date' => '2026-12-04'],
+            ['id' => 'e', 'name' => 'RAM', 'sn' => 'SN-E', 'status' => 'available', 'purchase_date' => '2026-12-03'],
+        ]);
+
+        foreach ([ListComponents::class, MyComponent::class] as $page) {
+            if ($page === MyComponent::class) {
+                $this->asEmployee(EmployeeRole::Employee);
+            }
+
+            $list = Livewire::test($page);
+            $table = $list->instance()->getTable();
+            $this->assertSame(FiltersLayout::AboveContent, $table->getFiltersLayout());
+            $this->assertTrue($table->getFilter('name')->getFormField()->isSearchable());
+            $list->assertCanSeeTableRecords(['e', 'c', 'b', 'a', 'd'], inOrder: true)
+                ->filterTable('name', 'SSD')->assertCountTableRecords(4)
+                ->assertCanSeeTableRecords(['c', 'b', 'a', 'd'], inOrder: true)
+                ->sortTable('sn', 'asc')->assertCanSeeTableRecords(['b', 'c', 'a', 'd'], inOrder: true)
+                ->sortTable('sn', 'desc')->assertCanSeeTableRecords(['c', 'b', 'd', 'a'], inOrder: true)
+                ->filterTable('status', 'available')->assertCountTableRecords(2)
+                ->searchTable('SN-B')->assertCountTableRecords(1)->assertCanSeeTableRecords(['b'])
+                ->searchTable('')->resetTableFilters()->assertCountTableRecords(5)
+                ->filterTable('name', 'RAM')->assertCountTableRecords(1)->assertCanSeeTableRecords(['e']);
+        }
+    }
+
     public function test_employee_serial_dropdown_bindings_survive_product_changes_and_save_the_selected_parts(): void
     {
         $this->asEmployee(EmployeeRole::Employee);
         $invoice = $this->invoice('INV-SELECT');
-        DB::statement('CREATE TABLE device_type_components (id TEXT PRIMARY KEY, device_type_id TEXT, slot_key TEXT,
-            component_name TEXT, is_required INTEGER, sort_order INTEGER)');
         foreach (['Macan', 'Maleo'] as $code) {
             DB::table('device_types')->insert(['id' => $code, 'code' => $code, 'name' => $code, 'is_active' => 1]);
             foreach (['chassis', 'processor', 'ram_1', 'ram_2', 'ssd'] as $slot) {
