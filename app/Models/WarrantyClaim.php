@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\WarrantyClaimService;
+use App\Services\WarrantyCoverage;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,16 @@ class WarrantyClaim extends Model
     protected static function booted(): void
     {
         static::saving(function (WarrantyClaim $claim) {
+            $coverage = WarrantyCoverage::inspect(
+                $claim->assembly_serial_number,
+                $claim->invoice_number,
+                $claim->invoice_date,
+            );
+            if ($coverage['uses_official_invoice']) {
+                $claim->invoice_number = $coverage['invoice_number'];
+                $claim->invoice_date = $coverage['invoice_date'];
+            }
+
             if (filled($claim->invoice_date)) {
                 $claim->claim_category = WarrantyClaimService::resolveClaimCategory($claim->invoice_date);
             }

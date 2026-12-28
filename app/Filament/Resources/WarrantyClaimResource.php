@@ -3,9 +3,9 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\WarrantyClaimResource\Pages;
-use App\Models\Assembly;
 use App\Models\WarrantyClaim;
 use App\Services\WarrantyClaimService;
+use App\Services\WarrantyCoverage;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
@@ -41,18 +41,19 @@ class WarrantyClaimResource extends Resource
                             ->native(false)
                             ->displayFormat('d/m/Y')
                             ->maxDate(now())
-                            ->helperText('Kategori garansi/repair dihitung otomatis (masa garansi 1 tahun).'),
+                            ->helperText('Jika nomor invoice cocok dengan invoice resmi, tanggal dan kategori memakai data invoice tersebut. Masa garansi 1 tahun.'),
                         Forms\Components\Placeholder::make('claim_category_preview')
                             ->label('Kategori')
                             ->content(function (Forms\Get $get, ?WarrantyClaim $record): string {
-                                $date = $get('invoice_date') ?: $record?->invoice_date;
+                                $coverage = WarrantyCoverage::inspect($get('assembly_serial_number'), $get('invoice_number'), $get('invoice_date') ?: $record?->invoice_date);
+                                $date = $coverage['uses_official_invoice'] ? $coverage['invoice_date'] : ($get('invoice_date') ?: $record?->invoice_date);
                                 if (! $date) {
                                     return '-';
                                 }
 
                                 $category = WarrantyClaimService::resolveClaimCategory($date);
 
-                                return WarrantyClaimService::CLAIM_CATEGORIES[$category] ?? $category;
+                                return (WarrantyClaimService::CLAIM_CATEGORIES[$category] ?? $category).' · '.$coverage['label'];
                             }),
                         Forms\Components\TextInput::make('client_name')
                             ->label('Nama Perusahaan / Perorangan')
@@ -75,11 +76,11 @@ class WarrantyClaimResource extends Resource
                             ->label('Serial Number Perangkat')
                             ->required()
                             ->maxLength(255)
-                            ->helperText('Masukkan SN, lalu klik Verifikasi SN')
+                            ->helperText('Masukkan SN dan nomor invoice, lalu klik Verifikasi')
                             ->suffixAction(
                                 Forms\Components\Actions\Action::make('verify')
                                     ->icon('heroicon-o-check-circle')
-                                    ->label('Verifikasi SN')
+                                    ->label('Verifikasi')
                                     ->action(function (Forms\Get $get, Forms\Set $set) {
                                         $sn = $get('assembly_serial_number');
                                         if (! $sn) {
@@ -92,21 +93,22 @@ class WarrantyClaimResource extends Resource
                                             return;
                                         }
 
-                                        $assembly = Assembly::where('serial_number', strtoupper(trim($sn)))->first();
-                                        if ($assembly) {
-                                            $set('device_type', $assembly->product_type);
-                                            \Filament\Notifications\Notification::make()
-                                                ->success()
-                                                ->title('SN Terdeteksi')
-                                                ->body('Terhubung ke assembly: DigiGate '.($assembly->product_type ?? 'N/A'))
-                                                ->send();
-                                        } else {
-                                            \Filament\Notifications\Notification::make()
-                                                ->warning()
-                                                ->title('SN Tidak Ditemukan')
-                                                ->body('SN belum ada di ERP. Bisa tetap disimpan untuk link manual nanti.')
-                                                ->send();
+                                        $coverage = WarrantyCoverage::inspect($sn, $get('invoice_number'), $get('invoice_date'));
+                                        if ($coverage['device_type']) {
+                                            $set('device_type', $coverage['device_type']);
                                         }
+                                        if ($coverage['uses_official_invoice']) {
+                                            $set('invoice_number', $coverage['invoice_number']);
+                                            $set('invoice_date', $coverage['invoice_date']);
+                                        }
+
+                                        $notification = \Filament\Notifications\Notification::make()
+                                            ->title($coverage['label'])
+                                            ->body(trim(($coverage['invoice_number'] ? 'Invoice resmi '.$coverage['invoice_number'].'. ' : '').($coverage['invoice_date'] ? 'Tanggal '.$coverage['invoice_date'].'.' : 'SN atau invoice belum cocok dengan data ERP.')));
+                                        in_array($coverage['status'], ['verified', 'invoice_only'], true)
+                                            ? $notification->success()
+                                            : $notification->warning();
+                                        $notification->send();
                                     })
                             ),
                         Forms\Components\Select::make('status')
@@ -165,6 +167,15 @@ class WarrantyClaimResource extends Resource
                     ->label('Tgl Invoice')
                     ->date('d/m/Y')
                     ->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('coverage')
+                    ->label('Validasi')
+                    ->badge()
+                    ->state(fn (WarrantyClaim $record): string => WarrantyCoverage::forClaim($record)['label'])
+                    ->color(fn (WarrantyClaim $record): string => match (WarrantyCoverage::forClaim($record)['status']) {
+                        'verified' => 'success',
+                        'invoice_only', 'sn_only', 'unverified' => 'warning',
+                        default => 'danger',
+                    }),
                 Tables\Columns\IconColumn::make('is_assembly_linked')
                     ->label('Link Assembly')
                     ->boolean(),
@@ -238,6 +249,11 @@ class WarrantyClaimResource extends Resource
                         Infolists\Components\TextEntry::make('ticket_number')->label('Nomor Tiket'),
                         Infolists\Components\TextEntry::make('invoice_number')->label('Invoice')->placeholder('-'),
                         Infolists\Components\TextEntry::make('invoice_date')->label('Tanggal Invoice')->date('d/m/Y')->placeholder('-'),
+                        Infolists\Components\TextEntry::make('coverage')
+                            ->label('Validasi invoice dan SN')
+                            ->state(fn (WarrantyClaim $record): string => WarrantyCoverage::forClaim($record)['label'])
+                            ->badge()
+                            ->color(fn (WarrantyClaim $record): string => WarrantyCoverage::forClaim($record)['status'] === 'verified' ? 'success' : 'warning'),
                         Infolists\Components\TextEntry::make('claim_category')
                             ->label('Kategori')
                             ->badge()
@@ -290,6 +306,7 @@ class WarrantyClaimResource extends Resource
                             ->view('filament.infolists.components.warranty-logs')
                             ->viewData(fn (WarrantyClaim $record) => [
                                 'logs' => $record->logs()->with('changedBy')->orderBy('created_at')->get(),
+                                'replacements' => WarrantyCoverage::replacements($record->assembly_serial_number),
                             ])
                             ->columnSpanFull(),
                     ]),

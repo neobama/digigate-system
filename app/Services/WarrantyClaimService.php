@@ -128,10 +128,24 @@ class WarrantyClaimService
     public static function createFromClientPortal(array $data): WarrantyClaim
     {
         $serialNumber = strtoupper(trim($data['assembly_serial_number']));
+        $coverage = WarrantyCoverage::inspect($serialNumber, $data['invoice_number'] ?? null, $data['invoice_date'] ?? null);
+        if ($coverage['blocks_portal']) {
+            throw ValidationException::withMessages([
+                'invoice_number' => $coverage['portal_message'],
+            ]);
+        }
+        if ($coverage['uses_official_invoice']) {
+            $data['invoice_number'] = $coverage['invoice_number'];
+            $data['invoice_date'] = $coverage['invoice_date'];
+            if ($coverage['device_type']) {
+                $data['device_type'] = $coverage['device_type'];
+            }
+        }
+
         $link = static::resolveAssemblyLink($serialNumber);
         $category = static::resolveClaimCategory($data['invoice_date']);
 
-        return DB::transaction(function () use ($data, $serialNumber, $link, $category) {
+        return DB::transaction(function () use ($data, $serialNumber, $link, $category, $coverage) {
             $claim = WarrantyClaim::create([
                 'ticket_number' => static::generateTicketNumber(),
                 'invoice_number' => $data['invoice_number'],
@@ -151,7 +165,7 @@ class WarrantyClaimService
             ]);
 
             $notes = 'Pengajuan dari portal client repair.digigate.id — kategori: '
-                .(static::CLAIM_CATEGORIES[$category] ?? $category).'.';
+                .(static::CLAIM_CATEGORIES[$category] ?? $category).'. Validasi: '.$coverage['label'].'.';
             if ($link['is_assembly_linked']) {
                 $notes .= ' SN terhubung otomatis ke assembly.';
             } else {

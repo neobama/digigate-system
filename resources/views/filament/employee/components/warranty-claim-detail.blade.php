@@ -1,5 +1,8 @@
 @php
     use App\Services\WarrantyClaimService;
+    use App\Services\WarrantyCoverage;
+    $coverage = WarrantyCoverage::forClaim($record);
+    $replacements = WarrantyCoverage::replacements($record->assembly_serial_number);
 @endphp
 
 <div class="space-y-4 text-sm">
@@ -36,6 +39,10 @@
             <p class="text-gray-500">Link Assembly</p>
             <p class="font-medium">{{ $record->is_assembly_linked ? 'Terhubung' : 'Belum terhubung' }}</p>
         </div>
+        <div>
+            <p class="text-gray-500">Validasi invoice dan SN</p>
+            <p class="font-medium">{{ $coverage['label'] }}</p>
+        </div>
     </div>
 
     <div>
@@ -45,6 +52,6 @@
 
     <div>
         <p class="mb-2 font-semibold">Log</p>
-        @include('filament.infolists.components.warranty-logs', ['logs' => $record->logs])
+        @include('filament.infolists.components.warranty-logs', ['logs' => $record->logs, 'replacements' => $replacements])
     </div>
 </div>

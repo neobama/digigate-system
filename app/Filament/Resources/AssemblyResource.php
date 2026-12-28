@@ -193,6 +193,16 @@ class AssemblyResource extends Resource
                             }),
                     ])->columns(2)
                     ->visible(fn (Assembly $record) => $record->invoice !== null),
+                Infolists\Components\Section::make('Riwayat penggantian komponen')
+                    ->schema([
+                        Infolists\Components\ViewEntry::make('replacement_history')
+                            ->label('')
+                            ->view('filament.infolists.components.warranty-logs')
+                            ->viewData(fn (Assembly $record) => [
+                                'logs' => collect(),
+                                'replacements' => \App\Services\WarrantyCoverage::replacements($record->serial_number),
+                            ]),
+                    ]),
             ]);
     }
 

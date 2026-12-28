@@ -55,7 +55,7 @@
                 Form Garansi / Service
             </h1>
             <p class="mx-auto mt-2 max-w-md text-slate-600">
-                Isi formulir di bawah untuk mengajukan garansi atau service perangkat DigiGate.
+                Isi formulir di bawah untuk mengajukan garansi atau service perangkat DigiGate. Gunakan nomor invoice dan serial number yang tertera pada dokumen pembelian. Masa garansi dihitung dari invoice resmi.
             </p>
         </header>
 
@@ -77,7 +77,7 @@
                     <label class="mb-1.5 block text-sm font-medium text-slate-700">Nomor Invoice *</label>
                     <input type="text" name="invoice_number" value="{{ old('invoice_number') }}" required
                         class="w-full rounded-lg border-slate-300 px-3 py-2 shadow-sm focus:border-brand-400 focus:ring-brand-400"
-                        placeholder="Contoh: INV/2026/001">
+                        placeholder="Contoh: INV-20260122-693">
                 </div>
                 <div>
                     <label class="mb-1.5 block text-sm font-medium text-slate-700">Tanggal Invoice *</label>

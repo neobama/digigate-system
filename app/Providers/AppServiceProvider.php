@@ -110,6 +110,13 @@ class AppServiceProvider extends ServiceProvider
                 ->dailyAt('08:30')
                 ->timezone($tz)
                 ->withoutOverlapping();
+
+            // Pengingat realisasi anggaran baru. Anggaran yang dibayar sebelum 28 Desember 2026 tidak diingatkan.
+            $schedule->command('budgets:remind-realization')
+                ->weekdays()
+                ->dailyAt('09:30')
+                ->timezone($tz)
+                ->withoutOverlapping();
         });
     }
 }

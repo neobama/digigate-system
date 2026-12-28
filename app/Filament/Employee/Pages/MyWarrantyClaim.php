@@ -3,10 +3,10 @@
 namespace App\Filament\Employee\Pages;
 
 use App\Filament\Concerns\HandlesWarrantyWorkLogs;
-use App\Models\Assembly;
 use App\Models\WarrantyClaim;
 use App\Models\WarrantyLog;
 use App\Services\WarrantyClaimService;
+use App\Services\WarrantyCoverage;
 use Filament\Forms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -60,6 +60,11 @@ class MyWarrantyClaim extends Page implements HasTable
                         'repair' => 'warning',
                         default => 'gray',
                     }),
+                Tables\Columns\TextColumn::make('coverage')
+                    ->label('Validasi')
+                    ->badge()
+                    ->state(fn (WarrantyClaim $record): string => WarrantyCoverage::forClaim($record)['label'])
+                    ->color(fn (WarrantyClaim $record): string => WarrantyCoverage::forClaim($record)['status'] === 'verified' ? 'success' : 'warning'),
                 Tables\Columns\IconColumn::make('is_assembly_linked')
                     ->label('Link')
                     ->boolean(),
@@ -127,19 +132,23 @@ class MyWarrantyClaim extends Page implements HasTable
                             ->suffixAction(
                                 Forms\Components\Actions\Action::make('verify')
                                     ->icon('heroicon-o-check-circle')
-                                    ->label('Cek SN')
+                                    ->label('Verifikasi')
                                     ->action(function (Forms\Get $get, Forms\Set $set) {
                                         $sn = $get('assembly_serial_number');
                                         if (! $sn) {
                                             return;
                                         }
-                                        $assembly = Assembly::where('serial_number', strtoupper(trim($sn)))->first();
-                                        if ($assembly) {
-                                            $set('device_type', $assembly->product_type);
-                                            Notification::make()->success()->title('SN terhubung')->send();
-                                        } else {
-                                            Notification::make()->warning()->title('SN belum di ERP')->send();
+                                        $coverage = WarrantyCoverage::inspect($sn, $get('invoice_number'), $get('invoice_date'));
+                                        if ($coverage['device_type']) {
+                                            $set('device_type', $coverage['device_type']);
                                         }
+                                        if ($coverage['uses_official_invoice']) {
+                                            $set('invoice_number', $coverage['invoice_number']);
+                                            $set('invoice_date', $coverage['invoice_date']);
+                                        }
+                                        $notification = Notification::make()->title($coverage['label']);
+                                        $coverage['uses_official_invoice'] ? $notification->success() : $notification->warning();
+                                        $notification->send();
                                     })
                             ),
                         Forms\Components\Textarea::make('complaint')->label('Keluhan')->rows(3),

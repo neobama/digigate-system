@@ -1,10 +1,27 @@
 @php
     $logs = $logs ?? collect([]);
+    $replacements = $replacements ?? collect([]);
 @endphp
 
-@if($logs->isEmpty())
+@if($replacements->isNotEmpty())
+    <div class="mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+        <p class="mb-2 text-sm font-semibold text-gray-800 dark:text-gray-100">Riwayat penggantian komponen perangkat ini</p>
+        <ul class="space-y-2 text-sm">
+            @foreach($replacements as $replacement)
+                <li>
+                    {{ $replacement->created_at->format('d/m/Y') }}
+                    · {{ $replacement->warrantyClaim?->ticket_number }}
+                    · {{ \App\Services\WarrantyClaimService::COMPONENT_TYPES[$replacement->component_type] ?? $replacement->component_type }}
+                    · {{ $replacement->old_component_sn ?: '-' }} → {{ $replacement->new_component_sn ?: '-' }}
+                </li>
+            @endforeach
+        </ul>
+    </div>
+@endif
+
+@if($logs->isEmpty() && $replacements->isEmpty())
     <p class="text-gray-500 dark:text-gray-400">Belum ada log garansi/service.</p>
-@else
+@elseif($logs->isNotEmpty())
     <div class="space-y-4">
         @foreach($logs as $log)
             <div class="bg-gray-50 dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">
