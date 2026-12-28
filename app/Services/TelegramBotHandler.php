@@ -40,6 +40,12 @@ class TelegramBotHandler
             return;
         }
 
+        if (isset($message['photo']) || isset($message['document'])) {
+            if (app(DonoTelegramService::class)->handlePhoto($chatId, $message)) {
+                return;
+            }
+        }
+
         $text = trim((string) ($message['text'] ?? ''));
         // Ambil command sebelum spasi / mention bot (@DigGateBot)
         $command = strtolower(preg_replace('/@[\w_]+$/', '', explode(' ', $text, 2)[0] ?? ''));
@@ -73,6 +79,10 @@ class TelegramBotHandler
                 false
             );
 
+            return;
+        }
+
+        if ($text !== '' && app(DonoTelegramService::class)->handleText($chatId, $text)) {
             return;
         }
 
@@ -153,6 +163,7 @@ class TelegramBotHandler
         }
         if ($isAdmin) {
             $parts[] = 'Peran: <b>Admin</b> (bisa Approve / Reject / Set Paid dari bot).';
+            $parts[] = 'Ketik /dono untuk memanggil Dono, termasuk mencatat pengeluaran beserta bukti.';
         }
         $parts[] = 'HP: '.$phone;
 

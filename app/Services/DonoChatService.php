@@ -13,12 +13,18 @@ class DonoChatService
      * @param  array<int, array{role: string, text: string}>  $history
      * @return array{reply: string, intent: string, action: ?array{label: string, url: string}}
      */
-    public function parseIntent(string $message, array $history, string $panel): array
+    public function parseIntent(string $message, array $history, string $panel, string $page = ''): array
     {
+        $operational = app(DonoOperations::class)->answer($message, $panel, $page, auth()->user());
+        if ($operational) {
+            return $operational;
+        }
+
         $employeeNames = DonoPromptCache::employeeNames();
 
         $prompt = "Anda adalah asisten internal bernama Dono untuk ERP DigiGate.\n"
-            ."Pengguna saat ini di panel: **{$panel}** (employee = karyawan /employee, admin = panel utama).\n\n"
+            ."Pengguna saat ini di panel: **{$panel}** (employee = karyawan /employee, admin = panel utama).\n"
+            .'Halaman yang sedang dibuka: '.($page !== '' ? $page : 'tidak diketahui')."\n\n"
             .DonoPromptCache::knowledgeBase()."\n\n"
             .DonoPromptCache::taskCalendarContext()."\n"
             .DonoPromptCache::taskFieldRules()."\n\n"

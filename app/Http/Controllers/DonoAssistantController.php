@@ -16,10 +16,12 @@ class DonoAssistantController extends Controller
         $request->validate([
             'message' => ['required', 'string', 'max:2000'],
             'panel' => ['nullable', 'in:admin,employee'],
+            'page' => ['nullable', 'string', 'max:500', 'starts_with:/'],
         ]);
 
         $message = trim($request->string('message')->toString());
         $panel = DonoApplicationCatalog::resolvePanel($request);
+        $page = $request->string('page')->toString();
 
         $memoryKey = 'dono_memory_'.(auth()->id() ?? session()->getId());
         $history = session($memoryKey, []);
@@ -37,6 +39,7 @@ class DonoAssistantController extends Controller
             $panel,
             $history,
             auth()->id() ? (string) auth()->id() : null,
+            $page,
         );
 
         // Simpan user message dulu; balasan assistant dilengkapi saat status=done

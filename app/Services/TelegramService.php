@@ -270,6 +270,40 @@ class TelegramService
         }
     }
 
+    /** @return array{contents: string, extension: string}|null */
+    public function downloadFile(string $fileId): ?array
+    {
+        if (! $this->enabled() || $fileId === '') {
+            return null;
+        }
+
+        try {
+            $meta = Http::timeout(15)->get($this->apiUrl('getFile'), ['file_id' => $fileId]);
+            $path = (string) $meta->json('result.file_path');
+            if (! $meta->successful() || $path === '' || str_contains($path, '..') || str_starts_with($path, '/')) {
+                return null;
+            }
+
+            $binary = Http::timeout(20)->get('https://api.telegram.org/file/bot'.config('services.telegram.bot_token').'/'.$path);
+            if (! $binary->successful() || $binary->body() === '') {
+                return null;
+            }
+
+            $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION) ?: 'jpg');
+            if (! in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                $extension = 'jpg';
+            }
+
+            return ['contents' => $binary->body(), 'extension' => $extension === 'jpeg' ? 'jpg' : $extension];
+        } catch (\Throwable $e) {
+            $token = (string) config('services.telegram.bot_token');
+            $error = $token !== '' ? str_replace($token, '[token]', $e->getMessage()) : $e->getMessage();
+            Log::error('Telegram downloadFile exception', ['error' => $error]);
+
+            return null;
+        }
+    }
+
     public function isAdminPhone(string $phone): bool
     {
         $adminPhones = array_filter(array_map('trim', explode(',', (string) config('services.telegram.admin_phones', ''))));

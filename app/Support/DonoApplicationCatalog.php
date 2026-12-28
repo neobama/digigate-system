@@ -78,6 +78,8 @@ Ringkas modul:
 - Invoice flow: Proforma → Paid → Generate Surat Jalan (status tetap Paid) → Set Delivered. Surat jalan tidak boleh digenerate hanya setelah Delivered, dan generate surat jalan tidak mengubah status ke Delivered.
 - Device Return (admin): retur perangkat — biasanya dari daftar/tracking, bukan form "create" sederhana.
 - Activity Log (admin): jejak aktivitas sistem (baca saja).
+- Pusat persetujuan, Monitoring pekerjaan, dan Riwayat ganti komponen tersedia sesuai panel.
+- Dono dapat menjawab stok, progres invoice, ringkasan operasional, dan pekerjaan tertunda dari data langsung. Jawaban itu mengikuti hak akses pengguna dan halaman yang sedang dibuka.
 
 Jika pengguna karyawan biasa menanyakan fitur yang hanya di admin, jelaskan singkat dan arahkan minta bantu admin atau tim terkait — jangan mengarang URL yang tidak ada.
 Jika pengguna role Finance di panel employee, boleh arahkan ke Pemasukan/Pengeluaran/Invoice di menu Keuangan.

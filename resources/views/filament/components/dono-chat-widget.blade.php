@@ -194,6 +194,7 @@
             body: JSON.stringify({
                 message: text,
                 panel: window.location.pathname.startsWith('/employee') ? 'employee' : 'admin',
+                page: window.location.pathname + window.location.search,
             }),
         });
         const queued = await res.json();

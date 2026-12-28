@@ -28,6 +28,7 @@ class ProcessDonoChatJob implements ShouldQueue
         public string $panel,
         public array $history,
         public ?string $userId,
+        public string $page = '',
     ) {}
 
     public function handle(DonoChatService $donoChat): void
@@ -37,7 +38,7 @@ class ProcessDonoChatJob implements ShouldQueue
         }
 
         // A transient exception must leave the pending result intact for the retry.
-        $payload = $donoChat->parseIntent($this->message, $this->history, $this->panel);
+        $payload = $donoChat->parseIntent($this->message, $this->history, $this->panel, $this->page);
         Cache::put($this->cacheKey(), [
             'status' => 'done',
             'payload' => $payload,
